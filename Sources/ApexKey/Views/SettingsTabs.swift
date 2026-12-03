@@ -10,6 +10,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case send
     case hud
     case icons
+    case launcher
     case theme
 
     var id: String { rawValue }
@@ -25,6 +26,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .send: return "paperplane"
         case .hud: return "square.grid.3x3"
         case .icons: return "circle.grid.2x2"
+        case .launcher: return "square.grid.2x2"
         case .theme: return "paintpalette"
         }
     }

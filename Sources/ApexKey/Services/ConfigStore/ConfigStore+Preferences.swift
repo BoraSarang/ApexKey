@@ -42,6 +42,7 @@ extension ConfigStore {
         static let clipboardHotkey = "pref.clipboardHotkey"
         static let sendHotkey = "pref.sendHotkey"
         static let menuBarIconsHotkey = "pref.menuBarIconsHotkey"
+        static let launcherHotkey = "pref.launcherHotkey"
         static let menuBarIconsPerRow = "pref.menuBarIconsPerRow"
         static let menuBarIconsSwapClicks = "pref.menuBarIconsSwapClicks"
         static let showSystemMenuBarIcons = "pref.showSystemMenuBarIcons"

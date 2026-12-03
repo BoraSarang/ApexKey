@@ -148,6 +148,25 @@ extension ConfigStore {
         return .applied
     }
 
+    /// ⌥L 독립 런처 핫키 변경 (재등록)
+    @discardableResult
+    func setLauncherHotkey(_ combo: HotKeyCombo) -> HotKeyApplyResult {
+        guard !combo.isEmpty else { return .invalidCombo }
+        if isDuplicate(combo: combo, excluding: launcherID) {
+            Logger.error("E-MAC-HTKEY-1002", "런처 핫키 중복으로 변경 거부: \(combo.displayString)")
+            return .duplicateCombo
+        }
+        hotKeyService.unregister(launcherID)
+        launcherHotkey = combo
+        Self.saveHotkey(combo, forKey: PrefKeys.launcherHotkey, defaults: defaults)
+        guard hotKeyService.register(launcherID, combo: combo) else {
+            Logger.error("E-MAC-HTKEY-1004", "Carbon 핫키 등록 실패 (OS 선점 가능): \(combo.displayString)")
+            return .hotKeyRegistrationFailed
+        }
+        Logger.info("ConfigStore", "[HOTKEY] 런처 핫키 변경: \(combo.displayString)")
+        return .applied
+    }
+
     // MARK: - 예약 핫키 해제 ("사용 안 함")
 
     /// 예약 핫키(패널/팔레트/클립보드/전송/HUD/메뉴바 아이콘) 해제.
@@ -206,6 +225,13 @@ extension ConfigStore {
     func clearMenuBarIconsHotkey() -> HotKeyApplyResult {
         clearReservedHotkey(id: menuBarIconsID, key: PrefKeys.menuBarIconsHotkey, label: "menu bar icons") {
             menuBarIconsHotkey = $0
+        }
+    }
+
+    @discardableResult
+    func clearLauncherHotkey() -> HotKeyApplyResult {
+        clearReservedHotkey(id: launcherID, key: PrefKeys.launcherHotkey, label: "launcher") {
+            launcherHotkey = $0
         }
     }
 

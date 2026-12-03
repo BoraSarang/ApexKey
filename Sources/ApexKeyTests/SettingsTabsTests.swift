@@ -1,11 +1,11 @@
 import XCTest
 @testable import ApexKey
 
-/// 설정 탭 구조 테스트 — 8탭 고정 + 도움말 키 존재 (ko/en).
+/// 설정 탭 구조 테스트 — 탭 수 고정 + 도움말 키 존재 (ko/en).
 final class SettingsTabsTests: XCTestCase {
 
     func testTabCount() {
-        XCTAssertEqual(SettingsTab.allCases.count, 8)
+        XCTAssertEqual(SettingsTab.allCases.count, 9)
     }
 
     func testTabTitlesAndHelpKeysExist() {

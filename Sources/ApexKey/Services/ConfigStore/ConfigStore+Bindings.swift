@@ -122,6 +122,7 @@ extension ConfigStore {
             (sendID, sendHotkey),
             (menuHUDID, menuHUDHotkey),
             (menuBarIconsID, menuBarIconsHotkey),
+            (launcherID, launcherHotkey),
             (repeatLastID, Self.defaultRepeatHotkey),
         ]
         return reserved.contains { $0.0 != id && $0.1.matches(combo) }

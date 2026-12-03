@@ -57,4 +57,11 @@ extension ConfigStore {
         modifiers: KeyboardUtil.optionMask,
         displayString: "⌥]"
     )
+
+    /// 독립 런처 기본값 — ⌥L (Launcher). 기존 예약 조합과 겹치지 않는 손 위치.
+    static let defaultLauncherHotkey = HotKeyCombo(
+        keyCode: 37, // L
+        modifiers: KeyboardUtil.optionMask,
+        displayString: "⌥L"
+    )
 }
