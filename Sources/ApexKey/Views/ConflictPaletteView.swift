@@ -51,40 +51,49 @@ struct ConflictPaletteView: View {
             }
             .padding(12)
             Divider()
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
-                        Button { pick(target) } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: target.kind == .shortcut ? "bolt.fill" : "app.badge")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(theme.secondaryText)
-                                    .frame(width: 20)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(target.title)
-                                        .font(.system(size: 13))
-                                        .lineLimit(1)
-                                    Text(target.subtitle)
-                                        .font(.caption)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
+                            Button { pick(target) } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: target.kind == .shortcut ? "bolt.fill" : "app.badge")
+                                        .font(.system(size: 12))
                                         .foregroundColor(theme.secondaryText)
+                                        .frame(width: 20)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(target.title)
+                                            .font(.system(size: 13))
+                                            .lineLimit(1)
+                                        Text(target.subtitle)
+                                            .font(.caption)
+                                            .foregroundColor(theme.secondaryText)
+                                    }
+                                    Spacer()
                                 }
-                                Spacer()
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background {
-                                if index == selectedIndex {
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(Color.accentColor.opacity(0.3))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background {
+                                    if index == selectedIndex {
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .fill(Color.accentColor.opacity(0.3))
+                                    }
                                 }
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 6)
+                            .id(index)
                         }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 6)
+                    }
+                    .padding(.vertical, 6)
+                }
+                // ↑↓로 선택이 화면 밖으로 나가면 최소한만 따라 스크롤 (anchor nil)
+                .onChange(of: selectedIndex) { _, index in
+                    withAnimation(.easeOut(duration: 0.1)) {
+                        proxy.scrollTo(index)
                     }
                 }
-                .padding(.vertical, 6)
             }
             .frame(maxHeight: 300)
             Divider()

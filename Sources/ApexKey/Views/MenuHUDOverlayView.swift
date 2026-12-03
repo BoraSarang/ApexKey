@@ -195,23 +195,32 @@ struct MenuHUDOverlayView: View {
     }
 
     private var resultList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
-                if searchResults.isEmpty {
-                    Text("ui.menu_cheat.no_match".localized)
-                        .font(.caption)
-                        .foregroundColor(theme.tertiaryText)
-                        .frame(maxWidth: .infinity)
-                        .padding(28)
-                } else {
-                    ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, item in
-                        selectableRow(item, isSelected: index == selectedIndex)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if searchResults.isEmpty {
+                        Text("ui.menu_cheat.no_match".localized)
+                            .font(.caption)
+                            .foregroundColor(theme.tertiaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(28)
+                    } else {
+                        ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, item in
+                            selectableRow(item, isSelected: index == selectedIndex)
+                                .id(index)
+                        }
                     }
                 }
+                .padding(14)
             }
-            .padding(14)
+            .scrollBounceBehavior(.basedOnSize)
+            // ↑↓로 선택이 화면 밖으로 나가면 최소한만 따라 스크롤 (anchor nil)
+            .onChange(of: selectedIndex) { _, index in
+                withAnimation(.easeOut(duration: 0.1)) {
+                    proxy.scrollTo(index)
+                }
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func row(_ item: MenuItem) -> some View {

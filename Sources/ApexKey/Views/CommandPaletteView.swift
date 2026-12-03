@@ -404,27 +404,36 @@ struct CommandPaletteView: View {
         VStack(spacing: 0) {
             searchBar
             Divider()
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    if store.paletteMode == .send {
-                        sendSections
-                    } else if isClipboardMode {
-                        clipboardSections
-                    } else if isEmptyQuery {
-                        emptyQuerySections
-                    } else {
-                        searchSections
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        if store.paletteMode == .send {
+                            sendSections
+                        } else if isClipboardMode {
+                            clipboardSections
+                        } else if isEmptyQuery {
+                            emptyQuerySections
+                        } else {
+                            searchSections
+                        }
+                        if rows.isEmpty {
+                            Text(isClipboardMode ? "palette.clipboard.empty".localized : "palette.empty".localized)
+                                .font(.caption)
+                                .foregroundColor(theme.secondaryText)
+                                .padding(16)
+                        }
                     }
-                    if rows.isEmpty {
-                        Text(isClipboardMode ? "palette.clipboard.empty".localized : "palette.empty".localized)
-                            .font(.caption)
-                            .foregroundColor(theme.secondaryText)
-                            .padding(16)
+                    .padding(.vertical, 6)
+                }
+                .frame(maxHeight: isClipboardMode ? 310 : 340)
+                // ↑↓로 선택이 화면 밖으로 나가면 최소한만 따라 스크롤 (anchor nil)
+                .onChange(of: selectedID) { _, id in
+                    guard let id else { return }
+                    withAnimation(.easeOut(duration: 0.1)) {
+                        proxy.scrollTo(id)
                     }
                 }
-                .padding(.vertical, 6)
             }
-            .frame(maxHeight: isClipboardMode ? 310 : 340)
             if store.paletteMode == .send {
                 Divider()
                 Text("palette.send.hint".localized)
@@ -677,6 +686,7 @@ struct CommandPaletteView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+        .id("clip-\(entry.id.uuidString)")
     }
 
     @ViewBuilder
@@ -765,6 +775,7 @@ struct CommandPaletteView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+        .id("cmd-\(cmd.id)")
     }
 
     private func shortcutRow(_ shortcut: ShortcutItem, showRecency: Bool = false) -> some View {
@@ -805,6 +816,7 @@ struct CommandPaletteView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+        .id("shortcut-\(shortcut.id.uuidString)")
     }
 
     /// 단계 내용 적중 행 (2줄: 동작명+단계 / 미리보기).
@@ -838,6 +850,7 @@ struct CommandPaletteView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+        .id("hit-\(hit.id)")
     }
 
     private func bindingRow(_ binding: HotKeyBinding) -> some View {
@@ -872,6 +885,7 @@ struct CommandPaletteView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+        .id("binding-\(binding.id.uuidString)")
     }
 
     private func appRow(_ app: AppItem) -> some View {
@@ -911,6 +925,7 @@ struct CommandPaletteView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+        .id("app-\(app.bundleID)")
     }
 
     /// 매칭 구간 하이라이트 (범위 기반 — 초성 매칭도 굵게).

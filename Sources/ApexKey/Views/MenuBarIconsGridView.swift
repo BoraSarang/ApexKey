@@ -86,19 +86,28 @@ struct MenuBarIconsGridView: View {
     }
 
     private var grid: some View {
-        ScrollView {
-            // 유연 열 — 고정 96pt면 6열 이상에서 창(560pt)을 넘어 잘렸다.
-            // 열 수와 무관하게 항상 창 안에 들어간다.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: effectiveColumns), spacing: 8) {
-                ForEach(Array(icons.enumerated()), id: \.offset) { index, item in
-                    cell(item, isSelected: index == selectedIndex)
-                        .onTapGesture {
-                            selectedIndex = index
-                            onActivate(item, swapClicks ? true : false)
-                        }
+        ScrollViewReader { proxy in
+            ScrollView {
+                // 유연 열 — 고정 96pt면 6열 이상에서 창(560pt)을 넘어 잘렸다.
+                // 열 수와 무관하게 항상 창 안에 들어간다.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: effectiveColumns), spacing: 8) {
+                    ForEach(Array(icons.enumerated()), id: \.offset) { index, item in
+                        cell(item, isSelected: index == selectedIndex)
+                            .id(index)
+                            .onTapGesture {
+                                selectedIndex = index
+                                onActivate(item, swapClicks ? true : false)
+                            }
+                    }
+                }
+                .padding(14)
+            }
+            // 방향키로 선택이 화면 밖으로 나가면 최소한만 따라 스크롤 (anchor nil)
+            .onChange(of: selectedIndex) { _, index in
+                withAnimation(.easeOut(duration: 0.1)) {
+                    proxy.scrollTo(index)
                 }
             }
-            .padding(14)
         }
     }
 
