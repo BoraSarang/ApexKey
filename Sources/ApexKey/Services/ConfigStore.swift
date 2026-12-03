@@ -47,6 +47,8 @@ final class ConfigStore: ObservableObject {
     @Published var paletteHotkey: HotKeyCombo
     /// ⌥] 메뉴바 아이콘 그리드 핫키
     @Published var menuBarIconsHotkey: HotKeyCombo
+    /// ⌥L 독립 런처(앱+워크플로우 그리드) 핫키
+    @Published var launcherHotkey: HotKeyCombo
     /// 그리드 행당 아이콘 수 (1...16, MenuDart 범위 차용)
     @Published var menuBarIconsPerRow: Int = 8 {
         didSet {
@@ -177,6 +179,9 @@ final class ConfigStore: ObservableObject {
     /// ⌥] 메뉴바 아이콘 그리드 전용 등록 ID
     let menuBarIconsID = UUID()
 
+    /// ⌥L 독립 런처 전용 등록 ID
+    let launcherID = UUID()
+
     /// 마지막으로 실행된 바인딩 ID (반복용)
     var lastExecutedBindingID: UUID?
 
@@ -240,6 +245,7 @@ final class ConfigStore: ObservableObject {
         let loadedSendHotkey = Self.loadHotkey(forKey: PrefKeys.sendHotkey, fallback: Self.defaultSendHotkey, defaults: defaults)
         self.sendHotkey = loadedSendHotkey
         self.menuBarIconsHotkey = Self.loadHotkey(forKey: PrefKeys.menuBarIconsHotkey, fallback: Self.defaultMenuBarIconsHotkey, defaults: defaults)
+        self.launcherHotkey = Self.loadHotkey(forKey: PrefKeys.launcherHotkey, fallback: Self.defaultLauncherHotkey, defaults: defaults)
         self.menuBarIconsPerRow = min(max(defaults.object(forKey: PrefKeys.menuBarIconsPerRow) == nil ? 8 : defaults.integer(forKey: PrefKeys.menuBarIconsPerRow), 1), 16)
         self.menuBarIconsSwapClicks = defaults.bool(forKey: PrefKeys.menuBarIconsSwapClicks)
         self.showSystemMenuBarIcons = defaults.bool(forKey: PrefKeys.showSystemMenuBarIcons)
@@ -378,6 +384,12 @@ final class ConfigStore: ObservableObject {
                     NotificationCenter.default.post(name: .toggleMenuBarIcons, object: nil)
                     return
                 }
+                if bindingID == self.launcherID {
+                    // ⌥L → 독립 런처(앱+워크플로우) 토글
+                    Logger.info("ConfigStore", "[HOTKEY] 런처 토글")
+                    NotificationCenter.default.post(name: .toggleLauncher, object: nil)
+                    return
+                }
                 self.handleHotKey(bindingID)
             }
             .store(in: &cancellables)
@@ -400,6 +412,8 @@ final class ConfigStore: ObservableObject {
         registerReservedHotkey(sendID, combo: sendHotkey, label: "Instant Send")
         // ⌥] 메뉴바 아이콘 그리드 핫키 등록
         registerReservedHotkey(menuBarIconsID, combo: menuBarIconsHotkey, label: "메뉴바 아이콘")
+        // ⌥L 독립 런처 핫키 등록
+        registerReservedHotkey(launcherID, combo: launcherHotkey, label: "런처")
     }
 
     /// 저장소 → 메모리 복원

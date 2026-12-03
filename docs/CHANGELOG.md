@@ -3,6 +3,16 @@
 > 형식: `{날짜} {platform} {error_code/부가} — 내용`
 > 프로젝트 전체 변경 내역은 이 파일에 기록합니다.
 
+## 2026-12-03 macos — 독립 런처(앱 + 워크플로우 그리드) 추가
+
+* **배경** — 워크플로우와 앱을 한 화면에서 검색·실행하는 독립 창이 없었다. 기존 ⌘⌥K 팔레트는 텍스트 목록 중심이라 앱 타일 그리드·최근 앱·카테고리 섹션이 없었다. ⌥L로 여는 런처를 추가했다.
+* **구현** — `Services/LauncherFilter.swift`(표시 규칙 순수 함수) + `Views/LauncherView.swift`(SwiftUI) + `AppDelegate+Launcher.swift`(창 관리). 720×520 borderless floating `KeyCapablePanel`로 팔레트와 동일하게 테마 루트·레벨 25·모든 Space·Esc 닫기를 적용했다. 상단 범위 세그먼트(전체/워크플로우/앱), 검색 필드, 미지정 칩, 결과 수, 워크플로우 단일 열 + 앱 타일 그리드로 구성했다.
+* **표시 규칙** — 워크플로우는 이름·설명·단계 제목까지, 앱은 이름·번들ID까지 검색한다. 워크플로우는 최근 실행순, 앱은 이름순으로 정렬한다. 최근/자주 앱(`PaletteAppRecents`)을 먼저 보여주고 같은 앱은 카테고리 섹션에서 제외해 타일 중복을 막는다.
+* **키보드/실행** — ↑↓ 선택(워크플로우+앱 평탄화 목록), Enter 실행, Esc 닫기. 앱은 `PaletteAppRecents.record` + `AppSwitcher.activate`, 워크플로우는 `store.executeShortcutStats`로 실행한다. 앱 타일 ⓘ는 `.openAppInMainPanel`로 메인 패널의 앱 상세를 연다.
+* **설정/현지화** — 설정에 `런처` 탭(핫키 변경/복원/해제/테스트)을 추가했다. 기본 ⌥L, `launcherHotkey` 저장·예약 핫키 중복 검사를 적용했다. en/ko 런처 문구 26개씩 추가.
+* **테스트/검증** — `LauncherFilterTests` 14건(검색·정렬·섹션 중복 제외·미지정 필터), `SettingsTabsTests` 탭 수 9개 반영. xcodegen · 게이트 3종 · unit **908건 0실패**(3 skip) · 클린 빌드 성공(신규 경고 0).
+* **사용자 실동작** — 대기. ⌥L → 검색/↑↓/Enter, 앱 타일 ⓘ → 메인 패널 이동, Esc 닫기 확인 필요.
+
 ## 2026-12-03 macos — 마이크 음소거 시스템 액션 추가
 
 * **배경** — 워크플로우 스텝과 전역 단축키에서 쓸 마이크 음소거가 없었다. OnlySwitch 액션 후보 조사에서 채택한 1종이다(제품 단위 흡수 아님).

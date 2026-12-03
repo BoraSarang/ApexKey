@@ -56,6 +56,14 @@ struct MainWindowView: View {
                 .environmentObject(store)
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
+        .onReceive(NotificationCenter.default.publisher(for: .openAppInMainPanel)) { note in
+            guard let bundleID = note.userInfo?["bundleID"] as? String,
+                  let app = store.apps.first(where: { $0.bundleID == bundleID }) else { return }
+            // sidebarSelection setter가 selectedApp을 지우므로 상태를 직접 대입한다.
+            selectedTool = nil
+            selectedCategory = nil
+            selectedApp = app
+        }
         .toolbar {
             // 검색 (왼쪽/principal)
             ToolbarItem(placement: .principal) {
@@ -183,5 +191,10 @@ extension Notification.Name {
     static let togglePalette = Notification.Name("ApexKey.togglePalette")
     static let toggleMenuHUD = Notification.Name("ApexKey.toggleMenuHUD")
     static let toggleMenuBarIcons = Notification.Name("ApexKey.toggleMenuBarIcons")
+    static let toggleLauncher = Notification.Name("ApexKey.toggleLauncher")
+    /// 런처 앱 타일 ⓘ → 메인 패널의 해당 앱 상세 (userInfo: "bundleID")
+    static let openAppInMainPanel = Notification.Name("ApexKey.openAppInMainPanel")
+    /// 런처 표시 — 뷰 상태(검색어·범위·선택)를 초기화하고 검색 필드에 포커스를 준다.
+    static let launcherDidShow = Notification.Name("ApexKey.launcherDidShow")
     static let showUpdateSheet = Notification.Name("ApexKey.showUpdateSheet")
 }

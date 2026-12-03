@@ -75,6 +75,13 @@ struct SettingsView: View {
                               reset: { store.setMenuBarIconsHotkey(ConfigStore.defaultMenuBarIconsHotkey) },
                               clear: { store.clearMenuBarIconsHotkey() },
                               test: { NotificationCenter.default.post(name: .toggleMenuBarIcons, object: nil) })
+        case .launcher:
+            return HotkeySlot(id: tab, title: "settings.launcher".localized,
+                              current: store.launcherHotkey, excluded: store.launcherHotkey,
+                              save: { store.setLauncherHotkey($0).errorMessage },
+                              reset: { store.setLauncherHotkey(ConfigStore.defaultLauncherHotkey) },
+                              clear: { store.clearLauncherHotkey() },
+                              test: { NotificationCenter.default.post(name: .toggleLauncher, object: nil) })
         case .general, .theme:
             return nil
         }
@@ -207,7 +214,7 @@ struct SettingsView: View {
                 FeatureHelpCard(prefix: selectedTab.helpPrefix)
                 switch selectedTab {
                 case .general: generalSections
-                case .panel, .palette, .clipboard, .send: hotkeyOnlySection
+                case .panel, .palette, .clipboard, .send, .launcher: hotkeyOnlySection
                 case .hud: hudSections
                 case .icons: iconsSections
                 case .theme: themeSections

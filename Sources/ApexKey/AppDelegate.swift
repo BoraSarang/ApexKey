@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var menuHUDWindow: NSPanel?
     var menuHUDOverlayWindow: NSPanel?
     var menuBarIconsWindow: NSPanel?
+    var launcherWindow: KeyCapablePanel?
     var editorWindow: NSWindow?
     var stepSettingsWindow: NSWindow?
     var stepTestResultWindow: NSWindow?
@@ -45,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var menuHUDHosting: NSViewController?
     var menuHUDOverlayHosting: NSViewController?
     var menuBarIconsHosting: NSViewController?
+    var launcherHosting: NSViewController?
     var editorHosting: NSViewController?
     var stepSettingsHosting: NSViewController?
     var stepTestResultHosting: NSViewController?
@@ -102,6 +104,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onToggle(.togglePalette) { $0.togglePalette() }
         onToggle(.toggleMenuHUD) { $0.toggleMenuHUD() }
         onToggle(.toggleMenuBarIcons) { $0.toggleMenuBarIcons() }
+        onToggle(.toggleLauncher) { $0.toggleLauncher() }
+
+        // 런처 앱 타일 ⓘ → 메인 패널 열기 (앱 선택은 MainWindowView가 담당)
+        NotificationCenter.default.publisher(for: .openAppInMainPanel)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.openPanelOnly()
+            }
+            .store(in: &cancellables)
 
         // 업데이트 안내 창 요청 (정보 창·메뉴바에서 발신, AppDelegate가 창 소유)
         NotificationCenter.default.publisher(for: .showUpdateSheet)
