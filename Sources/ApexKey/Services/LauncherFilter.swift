@@ -42,7 +42,8 @@ enum LauncherFilter {
         }
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty {
-            list = list.filter { workflowMatches($0, query: q) }
+            let queries = HangulKeyboard.queryVariants(q)
+            list = list.filter { workflowMatches($0, queries: queries) }
         }
         return list.sorted { lhs, rhs in
             let lDate = lhs.lastRunAt ?? .distantPast
@@ -53,9 +54,15 @@ enum LauncherFilter {
     }
 
     static func workflowMatches(_ shortcut: ShortcutItem, query: String) -> Bool {
-        if PaletteMatch.matchesRanges(text: shortcut.name, query: query) { return true }
-        if PaletteMatch.matchesRanges(text: shortcut.description, query: query) { return true }
-        return shortcut.steps.contains { PaletteMatch.matchesRanges(text: $0.title, query: query) }
+        workflowMatches(shortcut, queries: HangulKeyboard.queryVariants(query))
+    }
+
+    private static func workflowMatches(_ shortcut: ShortcutItem, queries: [String]) -> Bool {
+        guard !queries.isEmpty else { return false }
+        let texts = [shortcut.name, shortcut.description] + shortcut.steps.map(\.title)
+        return texts.contains { text in
+            queries.contains { PaletteMatch.matchesRanges(text: text, query: $0) }
+        }
     }
 
     /// `미지정` 칩에 표시할 개수.
@@ -70,15 +77,23 @@ enum LauncherFilter {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var list = apps
         if !q.isEmpty {
-            list = list.filter { appMatches($0, query: q) }
+            let queries = HangulKeyboard.queryVariants(q)
+            list = list.filter { appMatches($0, queries: queries) }
         }
         return sortedByName(list)
     }
 
     static func appMatches(_ app: AppItem, query: String) -> Bool {
-        if PaletteMatch.matchesRanges(text: app.name, query: query) { return true }
-        let lower = query.lowercased()
-        return app.bundleID.lowercased().contains(lower)
+        appMatches(app, queries: HangulKeyboard.queryVariants(query))
+    }
+
+    private static func appMatches(_ app: AppItem, queries: [String]) -> Bool {
+        guard !queries.isEmpty else { return false }
+        if queries.contains(where: { PaletteMatch.matchesRanges(text: app.name, query: $0) }) {
+            return true
+        }
+        let lowerBundle = app.bundleID.lowercased()
+        return queries.contains { lowerBundle.contains($0.lowercased()) }
     }
 
     /// 최근/자주 섹션을 먼저, 나머지를 카테고리 순서로 묶는다.
