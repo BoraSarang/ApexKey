@@ -170,21 +170,30 @@ struct MenuCheatSheetView: View {
     }
 
     private var resultList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
-                if searchResults.isEmpty {
-                    Text("ui.menu_cheat.no_match".localized)
-                        .font(.caption)
-                        .foregroundColor(theme.secondaryText)
-                        .frame(maxWidth: .infinity)
-                        .padding(24)
-                } else {
-                    ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, item in
-                        selectableRow(item, isSelected: index == selectedIndex)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if searchResults.isEmpty {
+                        Text("ui.menu_cheat.no_match".localized)
+                            .font(.caption)
+                            .foregroundColor(theme.secondaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(24)
+                    } else {
+                        ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, item in
+                            selectableRow(item, isSelected: index == selectedIndex)
+                                .id(index)
+                        }
                     }
                 }
+                .padding(8)
             }
-            .padding(8)
+            // ↑↓로 선택이 화면 밖으로 나가면 최소한만 따라 스크롤 (anchor nil)
+            .onChange(of: selectedIndex) { _, index in
+                withAnimation(.easeOut(duration: 0.1)) {
+                    proxy.scrollTo(index)
+                }
+            }
         }
     }
 
