@@ -436,13 +436,14 @@ struct LauncherView: View {
     // MARK: - 강조·색상
 
     /// 매칭 구간 강조 (CommandPaletteView와 동일 규칙 — 초성 매칭 포함).
+    /// 한글↔영문 자판 변환 질의도 순서대로 시도해 `dus` → `연` 구간을 강조한다.
     private func highlighted(_ title: String) -> Text {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty,
-              let ranges = PaletteMatch.matchRanges(in: title, query: q),
-              !ranges.isEmpty else {
-            return Text(title)
-        }
+        guard !q.isEmpty else { return Text(title) }
+        let ranges = HangulKeyboard.queryVariants(q).lazy
+            .compactMap { PaletteMatch.matchRanges(in: title, query: $0) }
+            .first { !$0.isEmpty }
+        guard let ranges else { return Text(title) }
         var parts: [Text] = []
         var cur = title.startIndex
         for r in ranges {

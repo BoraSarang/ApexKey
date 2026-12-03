@@ -178,9 +178,14 @@ extension ConfigStore {
     /// - 설정된 글로벌 단축키 조합: 일반 substring 매칭
     func appMatchesSearch(_ app: AppItem, query: String) -> Bool {
         let q = query.lowercased()
-        return KoreanSearch.matches(query: q, in: app.name)
-            || app.bundleID.lowercased().contains(q)
-            || bindings(for: app.id).contains { KeyboardUtil.normalizedSearchText(keyCode: $0.combo.keyCode, modifiers: $0.combo.modifiers).contains(q) }
+        // 한글↔영문 자판 오타 보조 질의 (dus → 연 등)
+        let queries = HangulKeyboard.queryVariants(q)
+        if queries.contains(where: { KoreanSearch.matches(query: $0, in: app.name) }) { return true }
+        if queries.contains(where: { app.bundleID.lowercased().contains($0) }) { return true }
+        let hotkeyTexts = bindings(for: app.id).map {
+            KeyboardUtil.normalizedSearchText(keyCode: $0.combo.keyCode, modifiers: $0.combo.modifiers)
+        }
+        return queries.contains { q in hotkeyTexts.contains { $0.contains(q) } }
     }
 
     /// 바인딩 복제

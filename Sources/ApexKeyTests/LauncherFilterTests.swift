@@ -103,6 +103,26 @@ final class LauncherFilterTests: XCTestCase {
         XCTAssertEqual(LauncherFilter.apps(apps, query: "없는앱").map(\.name), [])
     }
 
+    func testAppSearchKeyboardLayoutMistype() {
+        let apps = [
+            app(name: "연락처", bundleID: "com.apple.AddressBook"),
+            app(name: "Safari", bundleID: "com.apple.Safari"),
+            app(name: "메모", bundleID: "com.apple.Notes")
+        ]
+        // 영문 자판으로 `dus`(ㅇㅕㄴ = 연)를 입력해도 연락처를 찾는다.
+        XCTAssertEqual(LauncherFilter.apps(apps, query: "dus").map(\.name), ["연락처"])
+        // 영문 키 시퀀스 전체 입력도 동일하게 매칭된다.
+        XCTAssertEqual(LauncherFilter.apps(apps, query: "dusfkrcj").map(\.name), ["연락처"])
+        // 반대 방향: 한글 자판으로 `safari`를 치면 ㄴㅁㄹㅁㄱㅑ가 되어 영문 앱명과 매칭된다.
+        XCTAssertEqual(LauncherFilter.apps(apps, query: "ㄴㅁㄹㅁㄱㅑ").map(\.name), ["Safari"])
+    }
+
+    func testWorkflowSearchKeyboardLayoutMistype() {
+        let items = [shortcut(name: "연락처 열기"), shortcut(name: "메모 열기")]
+        let result = LauncherFilter.workflows(items, query: "dus", unassignedOnly: false)
+        XCTAssertEqual(result.map(\.name), ["연락처 열기"])
+    }
+
     func testAppSearchEmptyQuerySortedByName() {
         let apps = [app(name: "Zed", bundleID: "a"), app(name: "Alfred", bundleID: "b")]
         XCTAssertEqual(LauncherFilter.apps(apps, query: "").map(\.name), ["Alfred", "Zed"])
