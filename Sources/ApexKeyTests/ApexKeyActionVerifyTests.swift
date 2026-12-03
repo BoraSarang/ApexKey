@@ -117,9 +117,9 @@ final class ApexKeyActionVerifyTests: XCTestCase {
     ///
     /// v0.33(T-200)에서 트랙패드 제스처용 8종을 추가했다:
     /// 볼륨 올리기/내리기 + 스크린샷·새 메모·빠른 메모·배경화면·화면 깨우기·앱 전면으로.
-    /// 15 + 8 = 23.
+    /// 15 + 8 = 23. 마이크 음소거 토글 추가로 24.
     func testVerifySystemActionCatalogComplete() {
-        XCTAssertEqual(SystemActionType.allCases.count, 23)
+        XCTAssertEqual(SystemActionType.allCases.count, 24)
         for type in SystemActionType.allCases {
             XCTAssertFalse(type.displayName.isEmpty, "\(type.rawValue) 이름 누락")
             XCTAssertFalse(type.systemImage.isEmpty, "\(type.rawValue) 아이콘 누락")

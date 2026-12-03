@@ -3,6 +3,15 @@
 > 형식: `{날짜} {platform} {error_code/부가} — 내용`
 > 프로젝트 전체 변경 내역은 이 파일에 기록합니다.
 
+## 2026-12-03 macos — 마이크 음소거 시스템 액션 추가
+
+* **배경** — 워크플로우 스텝과 전역 단축키에서 쓸 마이크 음소거가 없었다. OnlySwitch 액션 후보 조사에서 채택한 1종이다(제품 단위 흡수 아님).
+* **구현** — `SystemActionType.muteMic` + `Services/MicMute.swift`. CoreAudio `kAudioDevicePropertyMute`(input scope, main element)를 읽어 토글하고, 플래그를 지원하지 않는 장치는 입력 `VolumeScalar`를 0으로 내렸다가 해제 시 이전 값으로 복원한다(이전 값은 `UserDefaults` 보존, 없으면 60%). 오디오 스트림을 열지 않으므로 **새 TCC 권한·비공개 프레임워크가 없다**. 기존 실행 경로(`SystemActionExecutor`)에 연결해 카탈로그·핫키·팔레트·트랙패드·워크플로우 스텝 피커에 자동 노출된다.
+* **현지화** — `system.action.mute_mic` en/ko 동시 추가(`Toggle Microphone Mute` / `마이크 음소거 토글`), 아이콘 `mic.slash`.
+* **테스트 안정화** — `MenuBarIconEnumeratorTests`가 두 열거의 제목 집합을 비교해, 메뉴바의 실시간 상태 아이콘(CPU·네트워크) 제목이 바뀌면 실패하던 환경 의존 플레이크를 소유 번들ID 비교로 바꿨다.
+* **검증** — CoreAudio 실측: 기본 입력 장치의 mute 속성 has/settable, `0→1→0` 쓰기 왕복 정상. unit **894건 0실패**(3 skip), 게이트 3종 통과, 빌드·설치 성공.
+* **사용자 실동작** — 대기. 단축키 또는 워크플로우 스텝에 "마이크 음소거 토글"을 등록해 확인 필요.
+
 ## 2026-11-22 macos — 단축키 해제("사용 안 함") 경로 전수 보강 (R-20261122-01)
 
 * **배경** — 단축키를 **변경**하는 UI는 많았지만 **해제**는 자동화 카드와 앱 상세(실행/메뉴/URL)에만 있었다. 설정의 예약 단축키 6종(패널·팔레트·클립보드·Instant Send·Menu HUD·메뉴바 아이콘), 온보딩, 워크플로우 목록·편집기에는 해제 수단이 없었다.
