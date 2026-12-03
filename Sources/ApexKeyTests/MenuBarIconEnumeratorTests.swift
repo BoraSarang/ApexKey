@@ -57,7 +57,12 @@ final class MenuBarIconEnumeratorTests: XCTestCase {
         let syncItems = MenuBarIconEnumerator.shared.enumerate()
         XCTAssertFalse(asyncItems.isEmpty)
         // 같은 집합 (순서 보장: 시스템 먼저)
-        XCTAssertEqual(asyncItems.map(\.title).sorted(), syncItems.map(\.title).sorted())
+        // 제목은 초 단위로 갱신되는 상태 아이콘(CPU·네트워크 등)에서 두 열거 사이에 바뀔 수 있다.
+        // 제목 비교는 환경 의존 플레이크가 되므로 소유 번들ID로 집합을 비교한다.
+        XCTAssertEqual(
+            asyncItems.map { $0.bundleID ?? "<nil>" }.sorted(),
+            syncItems.map { $0.bundleID ?? "<nil>" }.sorted()
+        )
         XCTAssertTrue(asyncItems.first?.isSystemIcon ?? false)
         // 캐시 적재 확인 — 다음 열기는 즉시
         XCTAssertEqual(MenuBarIconEnumerator.shared.cachedIcons()?.count, asyncItems.count)

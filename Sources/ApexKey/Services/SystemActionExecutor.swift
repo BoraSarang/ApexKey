@@ -6,6 +6,8 @@ import CoreGraphics
 enum SystemActionType: String, Codable, CaseIterable, Identifiable {
     case lock
     case mute
+    /// 마이크(기본 입력 장치) 음소거 토글
+    case muteMic
     case volumeUp
     case volumeDown
     case darkMode
@@ -35,6 +37,7 @@ enum SystemActionType: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .lock:         return "system.action.lock".localized
         case .mute:         return "system.action.mute".localized
+        case .muteMic:      return "system.action.mute_mic".localized
         case .volumeUp:     return "system.action.volume_up".localized
         case .volumeDown:   return "system.action.volume_down".localized
         case .darkMode:     return "system.action.dark_mode".localized
@@ -63,6 +66,7 @@ enum SystemActionType: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .lock:         return "lock"
         case .mute:         return "speaker.slash"
+        case .muteMic:      return "mic.slash"
         case .volumeUp:     return "speaker.wave.3"
         case .volumeDown:   return "speaker.wave.1"
         case .darkMode:     return "moon"
@@ -207,6 +211,8 @@ enum SystemActionExecutor {
         case .mute:
             // 시스템 미디어 키 우선 — 실제 음소거 플래그 + 네이티브 HUD
             return toggleMute()
+        case .muteMic:
+            return MicMute.toggle()
         case .screenshot:
             return takeScreenshot()
         case .newNote:

@@ -141,7 +141,7 @@ extension ActionType {
     /// 카탈로그의 시스템 프리셋 목록에서 제외할 항목 — 개별 액션으로 승격됨
     ///
     /// 그대로 두면 같은 동작이 "개별 액션 행 + 시스템 프리셋 행"으로 두 번 보인다.
-    /// 단계 설정의 `.system` 피커는 기존 사용자 설정 호환을 위해 23종을 모두 유지한다.
+    /// 단계 설정의 `.system` 피커는 기존 사용자 설정 호환을 위해 24종을 모두 유지한다.
     static let promotedSystemPresets: Set<SystemActionType> = [
         .screenshot, .newNote, .quickNote, .wallpaper, .wakeDisplay, .activateApp, .darkMode,
     ]
