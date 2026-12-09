@@ -1,6 +1,6 @@
 # RESEARCH 2026-12-09 — Shortery 분석과 ApexKey 비교
 
-> status: **구현 완료 (2026-12-09, A·B — PR 대기)**
+> status: **구현 완료 (2026-12-09, A·B — PR #36)**
 > 질문: "Shortery는 무엇이고, ApexKey와 무엇이 다르며, 가져올 기능이 있나."
 > 범위: 1차 출처(제작사 소개 페이지·Mac App Store) + ApexKey 코드/문서. **코드 변경 없음.**
 > 방법: Shortery 쪽은 공식 페이지와 MAS 등록 정보만 사용했고, 벤더 주장은 "벤더 주장"으로 표기했다.
