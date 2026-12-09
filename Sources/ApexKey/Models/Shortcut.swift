@@ -241,8 +241,6 @@ struct ShortcutItem: Identifiable, Codable, Hashable {
     var description: String
     /// macOS 시스템 단축어에 표시 여부
     var showInSystemShortcuts: Bool
-    /// 개인 자동화 트리거 목록
-    var automations: [AutomationTrigger]
     /// 사용자 정의 변수 목록
     var variables: [Variable]
     /// 생성일
@@ -270,7 +268,6 @@ struct ShortcutItem: Identifiable, Codable, Hashable {
         aiModel: AIModelType = .onDevice,
         description: String = "",
         showInSystemShortcuts: Bool = true,
-        automations: [AutomationTrigger] = [],
         variables: [Variable] = [],
         createdAt: Date = Date(),
         modifiedAt: Date = Date(),
@@ -289,7 +286,6 @@ struct ShortcutItem: Identifiable, Codable, Hashable {
         self.aiModel = aiModel
         self.description = description
         self.showInSystemShortcuts = showInSystemShortcuts
-        self.automations = automations
         self.variables = variables
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt

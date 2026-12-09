@@ -12,7 +12,7 @@
 2. **`docs/STATUS.md`** — 지금 어디까지 왔고, 무엇이 막혀 있고, 무엇을 안 했는지
 3. **`docs/OPEN_ITEMS.md`** — 의도적으로 하지 않은 것의 장부. 나중에 확인하려면 **여기에 체크**
 4. `docs/TODO.md` — 착수 가능한 미해결 작업 7건 + 승인된 1차·2차·3차(T-210~T-224 완료, v1.8.0 main 머지·태그 push) + T-225(볼륨 HUD, PR #23 머지) + T-226(무아이콘 모드, PR #25) + 트랙패드 v2·밝기(v1.9.0, PR #26) (+ 무효화 6건)
-5. 필요한 계획/인계 문서는 `docs/plans/`에서 (PLAN·스파이크·감사·인계·리서치 42건) — 트랙패드 에지 슬라이더 재설계/폐기 판단은 `RESEARCH_2026-11-19_trackpad-gestures.md`, 새 설계는 `PLAN_v1.9.0_trackpad-v2_macos.md`
+5. 필요한 계획/인계 문서는 `docs/plans/`에서 (PLAN·스파이크·감사·인계·리서치 45건) — 트랙패드 에지 슬라이더 재설계/폐기 판단은 `RESEARCH_2026-11-19_trackpad-gestures.md`, 새 설계는 `PLAN_v1.9.0_trackpad-v2_macos.md`, 경쟁 앱 트리거 비교는 `RESEARCH_2026-12-09_shortery.md`
 
 > 이전 세션의 마지막 인계는 `docs/plans/SESSION_2026-10-02_handoff.md`.
 > 그 문서는 **2026-10-02 시점의 스냅샷**이다. 현재 상태는 `STATUS.md`를 본다.

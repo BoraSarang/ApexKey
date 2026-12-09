@@ -26,8 +26,16 @@ final class AutomationCatalogTests: XCTestCase {
         AppItem(name: name, bundleID: bundleID, path: path ?? "/Applications/\(name).app")
     }
 
-    private func shortcut(_ name: String, triggers: [AutomationTrigger]) -> ShortcutItem {
-        ShortcutItem(name: name, automations: triggers)
+    private func shortcut(_ name: String, id: UUID = UUID()) -> ShortcutItem {
+        ShortcutItem(id: id, name: name)
+    }
+
+    private func rule(
+        _ event: AutomationTrigger,
+        target: ShortcutItem,
+        isEnabled: Bool = true
+    ) -> TriggerRule {
+        TriggerRule(isEnabled: isEnabled, event: event, targetShortcutID: target.id)
     }
 
     private var timeTrigger: AutomationTrigger {
@@ -215,13 +223,17 @@ final class AutomationCatalogTests: XCTestCase {
     // MARK: - 자동화 카탈로그
 
     func testAutomationLinesFilterAndMarkUnsupported() {
-        let shortcuts = [
-            shortcut("아침", triggers: [timeTrigger]),
-            shortcut("업무", triggers: [focusTrigger]),
-            shortcut("비어 있음", triggers: []),
+        let morning = shortcut("아침")
+        let work = shortcut("업무")
+        let empty = shortcut("비어 있음")
+        let shortcuts = [morning, work, empty]
+        let rules = [
+            rule(timeTrigger, target: morning),
+            rule(focusTrigger, target: work),
+            rule(timeTrigger, target: empty, isEnabled: false),
         ]
 
-        let all = AutomationCatalog.automationLines(shortcuts: shortcuts)
+        let all = AutomationCatalog.automationLines(rules: rules, shortcuts: shortcuts)
         XCTAssertEqual(all.count, 2)
         XCTAssertTrue(all.contains { $0.hasPrefix("아침 — ") })
         XCTAssertTrue(
@@ -230,19 +242,37 @@ final class AutomationCatalogTests: XCTestCase {
         )
 
         let supportedOnly = AutomationCatalog.automationLines(
+            rules: rules,
             shortcuts: shortcuts,
             includeUnsupported: false
         )
         XCTAssertEqual(supportedOnly.count, 1)
         XCTAssertTrue(supportedOnly[0].hasPrefix("아침"))
 
-        let filtered = AutomationCatalog.automationLines(shortcuts: shortcuts, query: "업무")
+        let filtered = AutomationCatalog.automationLines(
+            rules: rules,
+            shortcuts: shortcuts,
+            query: "업무"
+        )
         XCTAssertEqual(filtered.count, 1)
         XCTAssertTrue(filtered[0].hasPrefix("업무"))
     }
 
+    func testAutomationLinesSkipDisabledAndOrphanedRules() {
+        let morning = shortcut("아침")
+        let rules = [
+            rule(timeTrigger, target: morning, isEnabled: false),
+            TriggerRule(event: timeTrigger, targetShortcutID: UUID()),
+            TriggerRule(event: timeTrigger, targetShortcutID: nil),
+        ]
+        XCTAssertTrue(
+            AutomationCatalog.automationLines(rules: rules, shortcuts: [morning]).isEmpty,
+            "꺼진 규칙과 대상 없는 규칙은 카탈로그에 나오지 않는다"
+        )
+    }
+
     func testShortcutLookupPrefersExactThenContains() {
-        let shortcuts = [shortcut("아침 루틴", triggers: []), shortcut("아침", triggers: [])]
+        let shortcuts = [shortcut("아침 루틴"), shortcut("아침")]
         XCTAssertEqual(
             AutomationCatalog.shortcut(named: "아침", in: shortcuts)?.name,
             "아침",
@@ -257,18 +287,29 @@ final class AutomationCatalogTests: XCTestCase {
     }
 
     func testHasTrigger() {
-        let withTriggers = shortcut("아침", triggers: [timeTrigger])
-        XCTAssertTrue(AutomationCatalog.hasTrigger(shortcut: withTriggers, triggerName: ""))
+        let withTriggers = shortcut("아침")
+        let rules = [rule(timeTrigger, target: withTriggers)]
+        XCTAssertTrue(AutomationCatalog.hasTrigger(rules: rules, shortcut: withTriggers, triggerName: ""))
         XCTAssertTrue(
             AutomationCatalog.hasTrigger(
+                rules: rules,
                 shortcut: withTriggers,
                 triggerName: timeTrigger.displayName
             )
         )
-        XCTAssertFalse(AutomationCatalog.hasTrigger(shortcut: withTriggers, triggerName: "없는 트리거"))
+        XCTAssertFalse(
+            AutomationCatalog.hasTrigger(rules: rules, shortcut: withTriggers, triggerName: "없는 트리거")
+        )
 
-        let without = shortcut("빈", triggers: [])
-        XCTAssertFalse(AutomationCatalog.hasTrigger(shortcut: without, triggerName: ""))
+        let without = shortcut("빈")
+        XCTAssertFalse(AutomationCatalog.hasTrigger(rules: rules, shortcut: without, triggerName: ""))
+        XCTAssertFalse(AutomationCatalog.hasTrigger(rules: [], shortcut: withTriggers, triggerName: ""))
+
+        let disabled = [rule(timeTrigger, target: withTriggers, isEnabled: false)]
+        XCTAssertFalse(
+            AutomationCatalog.hasTrigger(rules: disabled, shortcut: withTriggers, triggerName: ""),
+            "꺼진 규칙은 대상 판정에 포함되지 않는다"
+        )
     }
 
     // MARK: - 엔진 배선
@@ -303,8 +344,10 @@ final class AutomationCatalogTests: XCTestCase {
     }
 
     func testAutomationListingIsWiredIntoEngine() {
-        ExecutionEngine.shared.shortcutListProvider = {
-            [self.shortcut("아침", triggers: [self.timeTrigger])]
+        let morning = shortcut("아침")
+        ExecutionEngine.shared.shortcutListProvider = { [morning] }
+        ExecutionEngine.shared.triggerRuleListProvider = {
+            [self.rule(self.timeTrigger, target: morning)]
         }
 
         let listed = run(step(.automation, AppIntentAutomationConfig()))
@@ -316,8 +359,10 @@ final class AutomationCatalogTests: XCTestCase {
     }
 
     func testAutomationRunAndTriggerAreWired() {
-        ExecutionEngine.shared.shortcutListProvider = {
-            [self.shortcut("아침", triggers: [self.timeTrigger])]
+        let morning = shortcut("아침")
+        ExecutionEngine.shared.shortcutListProvider = { [morning] }
+        ExecutionEngine.shared.triggerRuleListProvider = {
+            [self.rule(self.timeTrigger, target: morning)]
         }
 
         let ran = run(step(.automationRun, AppIntentAutomationConfig(shortcutName: "아침")))

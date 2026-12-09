@@ -81,7 +81,6 @@ final class StoreBlobRecoveryTests: XCTestCase {
             ShortcutStep(type: .wait, target: "1.0", title: "원본 대기")
         ])) ?? Data("[]".utf8)
         p.stepsData    = column == .steps       ? Data([0xFF, 0xFE, 0x00]) : goodSteps
-        p.triggersData = column == .triggers    ? Data([0xFF])             : Data("[]".utf8)
         p.variablesData = column == .variables  ? Data([0xFF])             : Data("[]".utf8)
         p.permissionsData = column == .permissions ? Data([0xFF])          : Data("{}".utf8)
         store.container?.mainContext.insert(p)
@@ -106,7 +105,6 @@ final class StoreBlobRecoveryTests: XCTestCase {
             id: id,
             name: "편집된 동작",
             steps: [ShortcutStep(type: .wait, target: "2.0", title: "수정 대기")],
-            automations: [.display(DisplayTrigger(label: "수정됨"))],
             variables: [Variable(name: "수정변수", type: .manual, valueType: .any)],
             permissions: ShortcutPermissions(requiresConfirmation: true)
         )
@@ -186,19 +184,19 @@ final class StoreBlobRecoveryTests: XCTestCase {
 
     func testUnchangedColumnStaysLockedWhileChangedOneRecovers() {
         // ★ 컬럼별로 독립적이어야 한다.
-        // steps만 편집하고 triggers는 그대로면 — triggers는 fallback과 동일하므로
+        // steps만 편집하고 variables는 그대로면 — variables는 fallback과 동일하므로
         // **유지되어야 한다.** "옆 컬럼이 풀렸으니 이건 자동으로 풀리겠지"라는
         // 가정으로 전체를 풀면 손상 원본이 조용히 지워진다.
-        let (store, id) = seedCorrupt(.triggers)
-        XCTAssertTrue(isLocked(store, id, .triggers), "전제")
+        let (store, id) = seedCorrupt(.variables)
+        XCTAssertTrue(isLocked(store, id, .variables), "전제")
 
         var partial = store.shortcuts.first { $0.id == id } ?? edited(id)
         partial.steps = [ShortcutStep(type: .wait, target: "3.0", title: "부분 편집")]
-        partial.automations = []        // fallback 그대로 — 안 건드림
+        partial.variables = []          // fallback 그대로 — 안 건드림
         store.syncShortcut(partial)
 
         XCTAssertTrue(
-            isLocked(store, id, .triggers),
+            isLocked(store, id, .variables),
             "건드리지 않은 컬럼의 잠금이 풀렸다 — 손상 원본을 덮어쓴다"
         )
     }
@@ -217,7 +215,6 @@ final class StoreBlobRecoveryTests: XCTestCase {
             var fallback = inMemory ?? edited(id)
             fallback.steps = []            // 손상 컬럼의 fallback 값
             fallback.variables = []
-            fallback.automations = []
             fallback.permissions = ShortcutPermissions()
             store.syncShortcut(fallback)
 

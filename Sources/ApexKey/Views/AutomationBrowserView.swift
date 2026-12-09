@@ -1,19 +1,17 @@
 import SwiftUI
 
-/// 자동화 허브 — 워크플로우별 개인 자동화 트리거 목록·추가·편집
+/// 트리거 허브 — 사건 1개 + 옵션 + 대상 워크플로우를 묶은 규칙 목록.
+///
+/// 워크플로우(`ShortcutItem`)와 독립된 목록이다. 같은 종류의 사건을 여러 규칙으로
+/// 만들 수 있고, 규칙마다 켬/끔·대상·마지막 발동 시각을 가진다.
+/// 새 규칙은 `사건 선택 → 옵션 → 워크플로우 선택` 3단계로 만든다.
 struct AutomationBrowserView: View {
     @EnvironmentObject var store: ConfigStore
     @Environment(\.theme) private var theme
 
-    @State private var editingShortcut: ShortcutItem?
-    @State private var showingWorkflowPicker = false
-    @State private var recordingComboFor: ShortcutItem?
-    @State private var pendingShortcutDeletion: ShortcutItem?
-
-    /// 자동화 트리거가 등록된 워크플로우 목록
-    private var automatedShortcuts: [ShortcutItem] {
-        store.shortcuts.filter { !$0.automations.isEmpty }
-    }
+    @State private var showingNewRule = false
+    @State private var editingRule: TriggerRule?
+    @State private var pendingDeletion: TriggerRule?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,46 +19,39 @@ struct AutomationBrowserView: View {
             Divider()
             if store.shortcuts.isEmpty {
                 emptyWorkflows
-            } else if automatedShortcuts.isEmpty {
-                emptyAutomations
+            } else if store.triggerRules.isEmpty {
+                emptyRules
             } else {
                 contentList
             }
         }
         .frame(minWidth: 440, minHeight: 480)
         .background(theme.primaryBackground)
-        .sheet(item: $editingShortcut) { shortcut in
-            AutomationSettingsView(automations: automationsBinding(for: shortcut))
+        .sheet(isPresented: $showingNewRule) {
+            AutomationSettingsView()
                 .environmentObject(store)
         }
-        .sheet(isPresented: $showingWorkflowPicker) {
-            workflowPickerSheet
+        .sheet(item: $editingRule) { rule in
+            AutomationSettingsView(rule: rule)
                 .environmentObject(store)
         }
-        // 실행 단축키 지정/변경 — 콤보는 트리거와 별개 필드라 여기서도 관리해야
-        // "자동화 지웠는데 핫키가 남는다"는 고아가 생기지 않는다
-        .sheet(item: $recordingComboFor) { target in
-            HotKeyRecorderView(
-                title: "ui.station.hotkey_title".localizedFormat(target.name),
-                subtitle: "ui.station.hotkey_subtitle".localizedFormat(target.steps.count),
-                excludedCombo: target.combo.isEmpty ? nil : target.combo,
-                onTest: { combo in
-                    let testShortcut = ShortcutItem(
-                        id: target.id,
-                        name: target.name,
-                        steps: target.steps,
-                        combo: combo
-                    )
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        ActionExecutor.shared.execute(testShortcut)
-                    }
-                    return true
-                },
-                shareableCombos: { store.shareableCombos() }
-            ) { combo in
-                store.setShortcutCombo(target, combo: combo).errorMessage
+        .confirmationDialog(
+            "ui.trigger.delete_alert_title".localizedFormat(pendingDeletion?.event.displayName ?? ""),
+            isPresented: Binding(
+                get: { pendingDeletion != nil },
+                set: { if !$0 { pendingDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("ui.delete".localized, role: .destructive) {
+                if let rule = pendingDeletion {
+                    store.removeTriggerRule(id: rule.id)
+                }
+                pendingDeletion = nil
             }
-            .environmentObject(store)
+            Button("ui.cancel".localized, role: .cancel) { pendingDeletion = nil }
+        } message: {
+            Text("ui.trigger.delete_alert_message".localized)
         }
     }
 
@@ -80,12 +71,13 @@ struct AutomationBrowserView: View {
             }
             Spacer()
             Button {
-                showingWorkflowPicker = true
+                showingNewRule = true
             } label: {
                 Label("ui.automation.new".localized, systemImage: "plus")
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
+            .disabled(store.shortcuts.isEmpty)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -96,9 +88,12 @@ struct AutomationBrowserView: View {
     private var contentList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if store.orphanedTriggerRuleCount > 0 {
+                    orphanNotice
+                }
                 VStack(spacing: 8) {
-                    ForEach(automatedShortcuts) { shortcut in
-                        automationCard(shortcut)
+                    ForEach(store.triggerRules) { rule in
+                        ruleCard(rule)
                     }
                 }
             }
@@ -107,160 +102,128 @@ struct AutomationBrowserView: View {
         }
     }
 
-    private func automationCard(_ shortcut: ShortcutItem) -> some View {
-        // 저장소 기준 최신값 — 콤보 지정/해제 후 카드 표시 즉시 반영용.
-        // 콤보(실행 단축키)는 automations와 별개 필드라 트리거만 지우면 핫키가
-        // 그대로 살아남는다. 카드에 함께 보여주고 여기서 해제·삭제하게 한다.
-        let live = store.shortcuts.first(where: { $0.id == shortcut.id }) ?? shortcut
+    private var orphanNotice: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(.orange)
+            Text("ui.trigger.orphan_notice".localizedFormat(store.orphanedTriggerRuleCount))
+                .font(.caption)
+                .foregroundColor(theme.secondaryText)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func ruleCard(_ rule: TriggerRule) -> some View {
+        // 저장소 기준 최신값 — 토글·발동 시각 변경을 카드에 즉시 반영.
+        let live = store.triggerRule(id: rule.id) ?? rule
+        let targetName = store.triggerRuleTargetName(live)
+        let lastFired = live.lastFiredAt ?? store.automationLastFired[live.id]
+        let canTest = live.event.isWatcherSupported && targetName != nil
+
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: "square.stack.3d.up")
-                    .foregroundColor(theme.accentColor)
-                Text(live.name)
-                    .font(.body)
-                    .fontWeight(.medium)
-                Spacer()
-                Button("ui.automation.edit".localized) {
-                    editingShortcut = live
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(color(for: live.event).opacity(0.15))
+                        .frame(width: 32, height: 32)
+                    Image(systemName: live.event.systemImage)
+                        .font(.system(size: 14))
+                        .foregroundColor(color(for: live.event))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(live.event.displayName)
+                        .font(.callout)
+                        .fontWeight(.medium)
+                        .foregroundColor(live.isEnabled ? theme.primaryText : theme.secondaryText)
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.caption2)
+                            .foregroundColor(theme.secondaryText)
+                        Text(targetName ?? "ui.trigger.no_target".localized)
+                            .font(.caption2)
+                            .foregroundColor(targetName == nil ? .orange : theme.secondaryText)
+                        Text("·")
+                            .font(.caption2)
+                            .foregroundColor(theme.secondaryText)
+                        Text(live.event.category.displayName)
+                            .font(.caption2)
+                            .foregroundColor(theme.secondaryText)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    store.testAutomationTrigger(ruleID: live.id)
+                } label: {
+                    Image(systemName: "play.circle")
+                }
+                .buttonStyle(.borderless)
+                .disabled(!canTest)
+                .help("ui.automation.test_now".localized)
+                .accessibilityLabel("ui.automation.test_now".localized)
+
+                Toggle("", isOn: Binding(
+                    get: { store.triggerRule(id: live.id)?.isEnabled ?? live.isEnabled },
+                    set: { store.setTriggerRuleEnabled(live.id, isEnabled: $0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .help("ui.trigger.enable_help".localized)
+
+                Menu {
+                    Button("ui.edit".localized) {
+                        editingRule = live
+                    }
+                    Button("ui.delete".localized, role: .destructive) {
+                        pendingDeletion = live
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("ui.trigger.more".localized)
             }
 
-            Divider()
+            if !live.event.isWatcherSupported {
+                Label("ui.trigger.unsupported".localized, systemImage: "exclamationmark.triangle")
+                    .font(.caption2)
+                    .foregroundColor(.orange)
+            }
 
-            ForEach(live.automations) { trigger in
-                HStack(spacing: 8) {
-                    Image(systemName: trigger.systemImage)
-                        .frame(width: 18)
-                        .foregroundColor(color(for: trigger))
-                    Text(trigger.displayName)
-                        .font(.callout)
-                    Spacer()
-                    Text(trigger.category.displayName + " · " + trigger.minimumOSVersion)
+            HStack(spacing: 12) {
+                if let lastFired {
+                    Label(
+                        "ui.automation.last_fired_fmt".localizedFormat(
+                            lastFired.formatted(date: .abbreviated, time: .shortened)
+                        ),
+                        systemImage: "clock.arrow.circlepath"
+                    )
+                    .font(.caption2)
+                    .foregroundColor(theme.secondaryText)
+                } else {
+                    Text("ui.trigger.never_fired".localized)
                         .font(.caption2)
                         .foregroundColor(theme.secondaryText)
                 }
-            }
-
-            Divider()
-
-            HStack(spacing: 12) {
-                HStack(spacing: 6) {
-                    Image(systemName: "keyboard")
+                if !live.isEnabled {
+                    Text("ui.trigger.disabled_badge".localized)
+                        .font(.caption2)
                         .foregroundColor(theme.secondaryText)
-                    if live.combo.isEmpty {
-                        Button("ui.station.assign_hotkey".localized) {
-                            recordingComboFor = live
-                        }
-                        .buttonStyle(.borderless)
-                        .help("ui.station.assign_hotkey_help".localized)
-                    } else {
-                        KeycapView(combo: live.combo, style: store.keycapStyle, highlighted: true)
-                        Button("ui.appdetail.change_hotkey".localized) {
-                            recordingComboFor = live
-                        }
-                        .buttonStyle(.borderless)
-                        Button {
-                            store.clearShortcutCombo(live)
-                        } label: {
-                            Image(systemName: "xmark.circle")
-                                .foregroundColor(theme.secondaryText)
-                        }
-                        .buttonStyle(.borderless)
-                        .help("ui.hotkey.clear".localized)
-                        .accessibilityLabel("ui.hotkey.clear".localized)
-                    }
-                }
-
-                Spacer()
-
-                Button(role: .destructive) {
-                    pendingShortcutDeletion = live
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(.borderless)
-                .help("ui.delete".localized)
-                .confirmationDialog(
-                    "ui.station.delete_alert_title".localizedFormat(live.name),
-                    isPresented: Binding(
-                        get: { pendingShortcutDeletion?.id == live.id },
-                        set: { if !$0 { pendingShortcutDeletion = nil } }
-                    ),
-                    titleVisibility: .visible
-                ) {
-                    Button("ui.delete".localized, role: .destructive) {
-                        if let s = pendingShortcutDeletion {
-                            store.removeShortcut(s)
-                        }
-                        pendingShortcutDeletion = nil
-                    }
-                    Button("ui.cancel".localized, role: .cancel) { pendingShortcutDeletion = nil }
-                } message: {
-                    Text("ui.station.delete_alert_message".localizedFormat(live.steps.count))
                 }
             }
         }
         .padding(10)
         .background(theme.cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-
-    // MARK: - 워크플로우 선택 (새 자동화)
-
-    private var workflowPickerSheet: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("ui.automation.choose_workflow".localized)
-                    .font(.headline)
-                Spacer()
-                Button("ui.cancel".localized) { showingWorkflowPicker = false }
-            }
-            .padding(16)
-
-            Divider()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(store.shortcuts) { shortcut in
-                        Button {
-                            let selected = shortcut
-                            showingWorkflowPicker = false
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                editingShortcut = selected
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "square.stack.3d.up")
-                                    .foregroundColor(theme.accentColor)
-                                Text(shortcut.name)
-                                    .font(.body)
-                                    .foregroundColor(theme.primaryText)
-                                Spacer()
-                                // E-MAC-AUTO-8003: 미구현 트리거는 등록되지 않으므로
-                                // 개수에 포함하면 "자동화 N개"가 실제보다 커 보인다
-                                Text("ui.automation.trigger_count".localizedFormat(
-                                    shortcut.automations.filter(\.isWatcherSupported).count
-                                ))
-                                    .font(.caption2)
-                                    .foregroundColor(theme.secondaryText)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2)
-                                    .foregroundColor(theme.secondaryText)
-                            }
-                            .padding(10)
-                            .background(theme.inputBackground)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(16)
-            }
-        }
-        .frame(width: 420, height: 480)
-        .background(theme.primaryBackground)
+        .opacity(live.isEnabled ? 1 : 0.75)
     }
 
     // MARK: - 빈 상태
@@ -277,7 +240,7 @@ struct AutomationBrowserView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var emptyAutomations: some View {
+    private var emptyRules: some View {
         VStack(spacing: 12) {
             Image(systemName: "bolt.badge.clock")
                 .font(.system(size: 40))
@@ -285,26 +248,22 @@ struct AutomationBrowserView: View {
             Text("ui.automation.no_automations".localized)
                 .font(.callout)
                 .foregroundColor(theme.secondaryText)
+            Text("ui.trigger.empty_hint".localized)
+                .font(.caption)
+                .foregroundColor(theme.secondaryText)
+                .multilineTextAlignment(.center)
             Button {
-                showingWorkflowPicker = true
+                showingNewRule = true
             } label: {
                 Label("ui.automation.new".localized, systemImage: "plus")
             }
             .buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
     }
 
-    // MARK: - 바인딩/색상
-
-    private func automationsBinding(for shortcut: ShortcutItem) -> Binding<[AutomationTrigger]> {
-        Binding(
-            get: { store.shortcuts.first(where: { $0.id == shortcut.id })?.automations ?? shortcut.automations },
-            set: { newValue in
-                store.updateShortcutAutomations(shortcut, automations: newValue)
-            }
-        )
-    }
+    // MARK: - 색상
 
     private func color(for trigger: AutomationTrigger) -> Color {
         switch trigger.category {
