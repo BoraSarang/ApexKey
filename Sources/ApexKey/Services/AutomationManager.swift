@@ -7,15 +7,16 @@ import IOKit.ps
 final class AutomationManager {
     static let shared = AutomationManager()
     
-    /// 트리거 등록 항목 (단축어 + 트리거 페어)
+    /// 트리거 등록 항목 (규칙 + 대상 단축어 + 사건)
     private struct Registration {
+        let ruleID: UUID
         let shortcutID: UUID
         let shortcutName: String
         let trigger: AutomationTrigger
     }
     
-    /// 이벤트 발생 시 콜백 (단축어 실행)
-    var onTriggerFired: ((UUID, AutomationTrigger, TriggerEventData) -> Void)?
+    /// 이벤트 발생 시 콜백 (규칙 ID, 이벤트 데이터). 대상 단축어 조회는 호출자가 한다.
+    var onTriggerFired: ((UUID, TriggerEventData) -> Void)?
     
     private var registrations: [Registration] = []
     private var folderStreams: [FSEventStreamRef] = []
@@ -53,43 +54,54 @@ final class AutomationManager {
     
     // MARK: - 등록 / 해제
     
-    /// 단축어의 모든 트리거 등록
-    func register(shortcut: ShortcutItem) {
-        for trigger in shortcut.automations {
-            register(shortcutID: shortcut.id, shortcutName: shortcut.name, trigger: trigger)
-        }
-        rebuildWatchers()
+    /// 트리거 규칙 1개 등록. 꺼진 규칙·대상 없는 규칙·미지원 사건은 거부한다.
+    func register(rule: TriggerRule, shortcutName: String) {
+        guard let shortcutID = rule.targetShortcutID else { return }
+        guard rule.isEnabled else { return }
+        register(
+            ruleID: rule.id,
+            shortcutID: shortcutID,
+            shortcutName: shortcutName,
+            trigger: rule.event
+        )
     }
 
-    /// 단축어의 모든 트리거 해제
-    func unregister(shortcutID: UUID) {
+    /// 트리거 규칙 해제 — 같은 규칙의 재등록 전에 호출한다.
+    func unregister(ruleID: UUID) {
         lock.lock()
-        let removed = registrations.filter { $0.shortcutID == shortcutID }
-        registrations.removeAll { $0.shortcutID == shortcutID }
+        let removed = registrations.filter { $0.ruleID == ruleID }
+        registrations.removeAll { $0.ruleID == ruleID }
         // 세션 가드 딕셔너리 정리 — 삭제된 트리거 키 누적 방지
         for reg in removed {
             activeTimers.removeValue(forKey: reg.trigger.id.uuidString)
         }
-        lastFired.removeValue(forKey: shortcutID)
+        lastFired.removeValue(forKey: ruleID)
         lock.unlock()
         rebuildWatchers()
     }
 
-    /// 단일 트리거 등록 — 미구현 감시자는 거부 (P1 미구현 8종 무음 방지)
-    func register(shortcutID: UUID, shortcutName: String, trigger: AutomationTrigger) {
+    /// 단일 사건 등록 — 미구현 감시자는 거부 (P1 미구현 8종 무음 방지)
+    func register(ruleID: UUID, shortcutID: UUID, shortcutName: String, trigger: AutomationTrigger) {
         guard trigger.isWatcherSupported else {
             Logger.error("E-MAC-AUTO-6001", "미구현 트리거 등록 거부: \(shortcutName) (\(trigger.displayName))")
             return
         }
         lock.lock()
-        registrations.append(Registration(shortcutID: shortcutID, shortcutName: shortcutName, trigger: trigger))
+        registrations.append(Registration(
+            ruleID: ruleID,
+            shortcutID: shortcutID,
+            shortcutName: shortcutName,
+            trigger: trigger
+        ))
         lock.unlock()
     }
-    
+
     /// 모든 트리거 등록 해제
     func unregisterAll() {
         lock.lock()
         registrations.removeAll()
+        lastFired.removeAll()
+        activeTimers.removeAll()
         lock.unlock()
         stopAllWatchers()
     }
@@ -847,20 +859,21 @@ final class AutomationManager {
     private func fire(_ reg: Registration, event: TriggerEventData) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            // 디바운스: 같은 단축어를 3초 내 재발동 방지
-            guard !isRecentlyFired(reg.shortcutID) else { return }
+            // 디바운스: 같은 **규칙**을 3초 내 재발동 방지.
+            // 단축어 기준이면 같은 워크플로우를 대상으로 한 두 규칙이 서로를 막는다.
+            guard !isRecentlyFired(reg.ruleID) else { return }
             Logger.info("AutomationManager", "트리거 실행: \(reg.shortcutName)")
-            onTriggerFired?(reg.shortcutID, reg.trigger, event)
+            onTriggerFired?(reg.ruleID, event)
         }
     }
     
     private var lastFired: [UUID: Date] = [:]
-    private func isRecentlyFired(_ shortcutID: UUID) -> Bool {
+    private func isRecentlyFired(_ ruleID: UUID) -> Bool {
         let now = Date()
-        if let last = lastFired[shortcutID], now.timeIntervalSince(last) < 3 {
+        if let last = lastFired[ruleID], now.timeIntervalSince(last) < 3 {
             return true
         }
-        lastFired[shortcutID] = now
+        lastFired[ruleID] = now
         return false
     }
 }

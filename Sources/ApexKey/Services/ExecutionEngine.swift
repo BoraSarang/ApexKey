@@ -26,6 +26,9 @@ final class ExecutionEngine {
     /// 자동화 카탈로그(T-222)가 조회할 전체 단축어 목록 (ConfigStore에서 주입)
     var shortcutListProvider: (() -> [ShortcutItem])?
 
+    /// 트리거 카탈로그가 조회할 전체 트리거 규칙 목록 (ConfigStore에서 주입)
+    var triggerRuleListProvider: (() -> [TriggerRule])?
+
     /// 앱 찾기(T-222)가 사용할 설치 앱 목록 — 테스트에서 주입한다
     var appListProvider: (() -> [AppItem])?
 
@@ -1440,7 +1443,9 @@ final class ExecutionEngine {
 
         case .automation, .findAutomation:
             let shortcuts = shortcutListProvider?() ?? []
+            let rules = triggerRuleListProvider?() ?? []
             let lines = AutomationCatalog.automationLines(
+                rules: rules,
                 shortcuts: shortcuts,
                 query: resolve(config.query),
                 includeUnsupported: config.resolvedIncludeUnsupported
@@ -1458,7 +1463,8 @@ final class ExecutionEngine {
             }
             if step.type == .trigger {
                 let triggerName = resolve(config.triggerName)
-                guard AutomationCatalog.hasTrigger(shortcut: target, triggerName: triggerName) else {
+                let rules = triggerRuleListProvider?() ?? []
+                guard AutomationCatalog.hasTrigger(rules: rules, shortcut: target, triggerName: triggerName) else {
                     return automationFailure(step, reason: .triggerMissing(target.name, triggerName))
                 }
                 context.shortcutInput = .text(triggerName)

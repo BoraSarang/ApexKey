@@ -5,49 +5,51 @@ import Combine
 
 /// ConfigStore 영역 분할 (R-10) — 동일 클래스 extension, public API 동결.
 extension ConfigStore {
-    /// 모든 워크플로우에 등록된 자동화 트리거 수 (사이드바 배지)
-    ///
-    /// E-MAC-AUTO-8003: 이전에는 `automations.count`를 그대로 셌다. 그런데 `register`는
-    /// 미구현 트리거 8종을 거부하므로 **배지에 표시된 수와 실제 등록 수가 달랐다**
-    /// (배지 4 / 등록 0 같은 상태). 배지는 사용자가 "자동화가 몇 개 있나"를 판단하는
-    /// 기준이므로 실제 등록 기준으로 세야 한다.
+    /// 모든 트리거 규칙 수 (사이드바 배지) — 꺼진 규칙도 사용자가 관리 중인 규칙이므로 포함.
     var automationTriggerCount: Int {
-        shortcuts.reduce(0) { partial, shortcut in
-            partial + shortcut.automations.filter(\.isWatcherSupported).count
-        }
+        triggerRules.count
     }
 
-    /// 미구현이라 등록되지 않는 트리거 수 (UI에서 "준비 중" 안내용)
+    /// 감시자가 없어 실제 발동하지 않는 규칙 수 (UI에서 "준비 중" 안내용)
     var unimplementedTriggerCount: Int {
-        shortcuts.reduce(0) { partial, shortcut in
-            partial + shortcut.automations.filter { !$0.isWatcherSupported }.count
-        }
+        triggerRules.filter { !$0.event.isWatcherSupported }.count
     }
 
     // MARK: - 개인 자동화 연동
 
-    /// "지금 테스트" — 트리거 입력을 흉내 내 단축어를 즉시 실행한다.
+    /// "지금 테스트" — 사건 입력을 흉내 내 대상 워크플로우를 즉시 실행한다.
     ///
-    /// 실제 발동과 달리 감시자 등록 상태에 의존하지 않는다. 방금 추가해 아직 저장 전인
-    /// 트리거도 실행해 볼 수 있어야 하기 때문. 마지막 발동 시각도 함께 기록한다.
-    func testAutomationTrigger(shortcutID: UUID, trigger: AutomationTrigger) {
-        guard trigger.isWatcherSupported else { return }
-        automationLastFired[trigger.id] = Date()
+    /// 꺼진 규칙도 테스트할 수 있다(자동 발동만 끈 것). 실제 발동과 달리 감시자 등록
+    /// 상태에 의존하지 않는다. 마지막 발동 시각도 함께 기록한다.
+    func testAutomationTrigger(ruleID: UUID) {
+        guard let rule = triggerRule(id: ruleID) else { return }
+        guard rule.event.isWatcherSupported else { return }
+        markTriggerRuleFired(id: ruleID)
+        guard let shortcutID = rule.targetShortcutID else {
+            Logger.error("E-MAC-AUTO-8002", "테스트 실패 — 대상 워크플로우 없음: \(rule.event.displayName)")
+            return
+        }
         let event = TriggerEventData(
-            triggerID: trigger.id,
+            triggerID: rule.event.id,
             triggerType: "manual",
             timestamp: Date(),
             data: ["manual": .boolean(true)]
         )
-        runAutomation(shortcutID: shortcutID, trigger: trigger, input: event.toVariableValue())
+        runAutomation(shortcutID: shortcutID, trigger: rule.event, input: event.toVariableValue())
     }
 
-    /// AutomationManager에 단축어 트리거 등록 + 콜백 연결 + RunShortcut 조회 주입
+    /// AutomationManager에 트리거 규칙 등록 + 콜백 연결 + RunShortcut 조회 주입
     func configureAutomationManager() {
         let automationManager = AutomationManager.shared
-        automationManager.onTriggerFired = { [weak self] shortcutID, trigger, event in
-            self?.automationLastFired[trigger.id] = Date()
-            self?.runAutomation(shortcutID: shortcutID, trigger: trigger, input: event.toVariableValue())
+        automationManager.onTriggerFired = { [weak self] ruleID, event in
+            guard let self else { return }
+            guard let rule = self.triggerRule(id: ruleID) else { return }
+            self.markTriggerRuleFired(id: ruleID)
+            guard let shortcutID = rule.targetShortcutID else {
+                Logger.error("E-MAC-AUTO-8002", "발동 실패 — 대상 워크플로우 없음: \(rule.event.displayName)")
+                return
+            }
+            self.runAutomation(shortcutID: shortcutID, trigger: rule.event, input: event.toVariableValue())
         }
         ExecutionEngine.shared.shortcutProvider = { [weak self] shortcutID in
             // E-MAC-ACT-3006: 실행이 백그라운드로 옮겨져 이 클로저가 **오프메인에서** 불린다
@@ -89,11 +91,29 @@ extension ConfigStore {
             }
             return resolved
         }
-        automationManager.unregisterAll()
-        for shortcut in shortcuts where !shortcut.automations.isEmpty {
-            automationManager.register(shortcut: shortcut)
+        // 트리거 카탈로그도 규칙 목록을 조회한다 — 같은 이유로 MainActor 상태를 오프메인에서 읽지 않는다.
+        ExecutionEngine.shared.triggerRuleListProvider = { [weak self] in
+            guard let self else { return [] }
+            if Thread.isMainThread { return self.triggerRules }
+            var resolved: [TriggerRule] = []
+            let sem = DispatchSemaphore(value: 0)
+            DispatchQueue.main.async {
+                resolved = self.triggerRules
+                sem.signal()
+            }
+            if sem.wait(timeout: .now() + 5) == .timedOut {
+                Logger.error("E-MAC-AUTO-6902", "트리거 카탈로그 조회 타임아웃 (메인 응답 없음)")
+                return []
+            }
+            return resolved
         }
-        Logger.info("ConfigStore", "자동화 트리거 등록: \(automationManager.registeredCount)개")
+        automationManager.unregisterAll()
+        for rule in triggerRules where rule.isRunnable {
+            guard let shortcutID = rule.targetShortcutID,
+                  let shortcut = shortcuts.first(where: { $0.id == shortcutID }) else { continue }
+            automationManager.register(rule: rule, shortcutName: shortcut.name)
+        }
+        Logger.info("ConfigStore", "트리거 규칙 등록: \(automationManager.registeredCount)개 / 전체 \(triggerRules.count)개")
     }
 
     /// 자동화 트리거로 단축어 실행

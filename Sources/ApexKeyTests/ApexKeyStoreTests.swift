@@ -174,7 +174,6 @@ final class ApexKeyStoreTests: XCTestCase {
         p.stepsData = Data([0xFF, 0xFE, 0x00])
         let cols = p.undecodableBlobColumns()
         XCTAssertTrue(cols.contains(.steps))
-        XCTAssertFalse(cols.contains(.triggers))
         XCTAssertFalse(cols.contains(.variables))
         XCTAssertFalse(cols.contains(.permissions))
     }

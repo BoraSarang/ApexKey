@@ -26,7 +26,13 @@ extension ConfigStore {
         if !shortcut.combo.isEmpty {
             releaseComboRegistration(shortcut.combo, removedID: shortcut.id)
         }
-        AutomationManager.shared.unregister(shortcutID: shortcut.id)
+        // 이 워크플로우를 대상으로 하던 트리거 규칙은 고아가 되므로 감시를 끊고 대상을 비운다.
+        for rule in triggerRules where rule.targetShortcutID == shortcut.id {
+            AutomationManager.shared.unregister(ruleID: rule.id)
+            var updated = rule
+            updated.targetShortcutID = nil
+            updateTriggerRule(updated)
+        }
         shortcuts.removeAll { $0.id == shortcut.id }
         persistShortcutOrder()
         if lastExecutedBindingID == shortcut.id {
@@ -146,11 +152,6 @@ extension ConfigStore {
             found.modifiedAt = shortcut.modifiedAt
             found.lastRunAt = shortcut.lastRunAt
             found.runCount = shortcut.runCount
-            if corrupt.contains(.triggers) {
-                tryRecoverBlob(shortcut.automations, column: .triggers, id: shortcut.id) { found.triggersData = $0 }
-            } else {
-                found.triggersData = StoreCoding.encodeKeeping(shortcut.automations, previous: found.triggersData, label: "자동화 트리거")
-            }
             if corrupt.contains(.variables) {
                 tryRecoverBlob(shortcut.variables, column: .variables, id: shortcut.id) { found.variablesData = $0 }
             } else {
@@ -252,17 +253,6 @@ extension ConfigStore {
             shortcuts[index].description = description
             shortcuts[index].modifiedAt = Date()
             syncShortcut(shortcuts[index])
-        }
-    }
-    
-    func updateShortcutAutomations(_ shortcut: ShortcutItem, automations: [AutomationTrigger]) {
-        if let index = shortcuts.firstIndex(where: { $0.id == shortcut.id }) {
-            shortcuts[index].automations = automations
-            shortcuts[index].modifiedAt = Date()
-            syncShortcut(shortcuts[index])
-            // 해당 단축어 자동화 재등록
-            AutomationManager.shared.unregister(shortcutID: shortcut.id)
-            AutomationManager.shared.register(shortcut: shortcuts[index])
         }
     }
     

@@ -16,9 +16,7 @@ struct ShortcutEditorView: View {
     @State private var searchText = ""
     @State private var shortcutName: String
     @State private var shortcutDescription: String
-    @State private var isShowingAutomationSettings = false
     @State private var showingHotkeyRecorder = false
-    @State private var shortcutAutomations: [AutomationTrigger]
     @State private var shortcutVariables: [Variable]
     
     init(shortcut: ShortcutItem, initialSelectedStepID: UUID? = nil) {
@@ -27,7 +25,6 @@ struct ShortcutEditorView: View {
         _selectedStepID = State(initialValue: initialSelectedStepID)
         _shortcutName = State(initialValue: shortcut.name)
         _shortcutDescription = State(initialValue: shortcut.description)
-        _shortcutAutomations = State(initialValue: shortcut.automations)
         _shortcutVariables = State(initialValue: shortcut.variables)
     }
     
@@ -76,12 +73,7 @@ struct ShortcutEditorView: View {
             saveName()
             saveDescription()
             saveSteps()
-            saveAutomations()
             saveVariables()
-        }
-        .sheet(isPresented: $isShowingAutomationSettings) {
-            AutomationSettingsView(automations: $shortcutAutomations, shortcutID: shortcut.id)
-                .onDisappear { saveAutomations() }
         }
         .sheet(isPresented: $showingHotkeyRecorder) {
             HotKeyRecorderView(
@@ -185,15 +177,6 @@ struct ShortcutEditorView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(steps.isEmpty)
-                
-                // 자동화 설정
-                Button {
-                    isShowingAutomationSettings = true
-                } label: {
-                    Label("category.automation".localized, systemImage: shortcutAutomations.isEmpty ? "bolt.badge.clock" : "bolt.fill")
-                }
-                .buttonStyle(.bordered)
-                .help("ui.editor.automation_help".localized)
                 
                 // 단축키 지정
                 Button {
@@ -518,10 +501,6 @@ struct ShortcutEditorView: View {
         store.updateShortcutDescription(shortcut, description: shortcutDescription)
     }
     
-    private func saveAutomations() {
-        store.updateShortcutAutomations(shortcut, automations: shortcutAutomations)
-    }
-    
     private func saveVariables() {
         store.updateShortcutVariables(shortcut, variables: shortcutVariables)
     }
@@ -530,7 +509,6 @@ struct ShortcutEditorView: View {
         saveName()
         saveDescription()
         saveSteps()
-        saveAutomations()
         saveVariables()
         // 편집기는 이제 독립 창이므로 표준 닫기 동작으로 창을 닫는다
         NSApp.keyWindow?.performClose(nil)
@@ -546,7 +524,6 @@ struct ShortcutEditorView: View {
             color: shortcut.color,
             aiModel: shortcut.aiModel,
             description: shortcutDescription,
-            automations: shortcutAutomations,
             variables: shortcutVariables,
             permissions: shortcut.permissions
         )

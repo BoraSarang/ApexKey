@@ -14,8 +14,14 @@ final class ConfigStore: ObservableObject {
     @Published var bindings: [HotKeyBinding] = []
     @Published var scripts: [ScriptItem] = []
     @Published var shortcuts: [ShortcutItem] = []
-    /// 자동화 트리거별 마지막 발동 시각 (세션 메모리) — 설정 화면 표시용
+    /// 자동화 트리거별 마지막 발동 시각 (규칙 ID 기준, 세션 메모리) — 설정 화면 표시용
     @Published var automationLastFired: [UUID: Date] = [:]
+    /// 최상위 트리거 규칙 목록 — 워크플로우와 독립. UserDefaults JSON으로 저장한다.
+    @Published var triggerRules: [TriggerRule] = [] {
+        didSet { saveTriggerRules() }
+    }
+    /// 로드 중에는 didSet 저장을 건너뛴다 (읽은 값을 그대로 되쓰지 않도록)
+    var isLoadingTriggerRules = false
     /// 트랙패드 마스터 토글 — 기본 꺼짐 (모듈 격리 원칙)
     @Published var trackpadEnabled: Bool = false {
         didSet { defaults.set(trackpadEnabled, forKey: PrefKeys.trackpadEnabled) }
@@ -327,6 +333,8 @@ final class ConfigStore: ObservableObject {
 
         // 트랙패드 규칙 로드 (UserDefaults JSON — SwiftData 스키마 변경 없이 격리)
         loadTrackpadState()
+        // 트리거 규칙 로드 — 워크플로우 내장 트리거는 이전하지 않는다(새 구성)
+        loadTriggerRules()
 
         // 전역 통합(핫키·자동화)은 테스트에서 오염을 남기므로 통째로 건너뛴다
         guard registerSystemIntegrations else {

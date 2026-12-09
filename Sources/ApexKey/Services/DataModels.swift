@@ -55,7 +55,6 @@ enum StoreCoding {
 /// PersistedShortcut JSON blob 컬럼 — 디코딩 실패 시 컬럼 단위 쓰기 가드용 (P0-3)
 enum StoreBlobColumn: String, CaseIterable {
     case steps
-    case triggers
     case variables
     case permissions
 }
@@ -185,7 +184,7 @@ final class PersistedShortcut {
     var lastRunAt: Date?
     var runCount: Int
     
-    /// 트리거를 JSON 직렬화해 저장
+    /// 트리거를 JSON 직렬화해 저장 (레거시 컬럼 — v1.10부터 트리거는 별도 목록)
     var triggersData: Data
     /// 변수를 JSON 직렬화해 저장
     var variablesData: Data
@@ -208,7 +207,6 @@ final class PersistedShortcut {
         modifiedAt: Date = Date(),
         lastRunAt: Date? = nil,
         runCount: Int = 0,
-        automations: [AutomationTrigger] = [],
         variables: [Variable] = [],
         permissions: ShortcutPermissions = ShortcutPermissions()
     ) {
@@ -229,7 +227,7 @@ final class PersistedShortcut {
         self.modifiedAt = modifiedAt
         self.lastRunAt = lastRunAt
         self.runCount = runCount
-        self.triggersData = StoreCoding.encode(automations, label: "자동화 트리거")
+        self.triggersData = StoreCoding.encode([AutomationTrigger](), label: "레거시 트리거")
         self.variablesData = StoreCoding.encode(variables, label: "사용자 변수")
         self.permissionsData = StoreCoding.encode(permissions, label: "단축어 권한")
     }
@@ -238,7 +236,6 @@ final class PersistedShortcut {
     func undecodableBlobColumns() -> Set<StoreBlobColumn> {
         var cols: Set<StoreBlobColumn> = []
         if (try? JSONDecoder().decode([ShortcutStep].self, from: stepsData)) == nil { cols.insert(.steps) }
-        if (try? JSONDecoder().decode([AutomationTrigger].self, from: triggersData)) == nil { cols.insert(.triggers) }
         if (try? JSONDecoder().decode([Variable].self, from: variablesData)) == nil { cols.insert(.variables) }
         if (try? JSONDecoder().decode(ShortcutPermissions.self, from: permissionsData)) == nil { cols.insert(.permissions) }
         return cols
@@ -259,8 +256,6 @@ final class PersistedShortcut {
         switch column {
         case .steps:
             return StoreCoding.encode([ShortcutStep](), label: "fallback 단계")
-        case .triggers:
-            return StoreCoding.encode([AutomationTrigger](), label: "fallback 트리거")
         case .variables:
             return StoreCoding.encode([Variable](), label: "fallback 변수")
         case .permissions:
@@ -270,7 +265,6 @@ final class PersistedShortcut {
 
     func toShortcut() -> ShortcutItem {
         let steps = StoreCoding.decode([ShortcutStep].self, from: stepsData, label: "단축어 단계", fallback: [])
-        let triggers = StoreCoding.decode([AutomationTrigger].self, from: triggersData, label: "자동화 트리거", fallback: [])
         let variables = StoreCoding.decode([Variable].self, from: variablesData, label: "사용자 변수", fallback: [])
         let permissions = StoreCoding.decode(ShortcutPermissions.self, from: permissionsData, label: "단축어 권한", fallback: ShortcutPermissions())
         
@@ -294,7 +288,6 @@ final class PersistedShortcut {
             aiModel: AIModelType(rawValue: aiModelRaw) ?? .onDevice,
             description: descriptionText,
             showInSystemShortcuts: showInSystemShortcuts,
-            automations: triggers,
             variables: variables,
             createdAt: createdAt,
             modifiedAt: modifiedAt,
@@ -323,7 +316,6 @@ final class PersistedShortcut {
             modifiedAt: s.modifiedAt,
             lastRunAt: s.lastRunAt,
             runCount: s.runCount,
-            automations: s.automations,
             variables: s.variables,
             permissions: s.permissions
         )

@@ -150,26 +150,30 @@ enum AutomationCatalog {
 
     // MARK: - 자동화 카탈로그
 
-    /// 등록된 자동화를 `단축어 — 트리거` 줄로 만든다.
+    /// 활성 트리거 규칙을 `워크플로우 — 트리거` 줄로 만든다.
+    ///
+    /// 대상 워크플로우가 삭제된 고아 규칙과 꺼진 규칙은 실행 대상이 아니므로 제외한다.
     static func automationLines(
+        rules: [TriggerRule],
         shortcuts: [ShortcutItem],
         query: String = "",
         includeUnsupported: Bool = true
     ) -> [String] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let names = Dictionary(shortcuts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 
         var lines: [String] = []
-        for shortcut in shortcuts {
-            for trigger in shortcut.automations {
-                if !includeUnsupported && !trigger.isWatcherSupported { continue }
-                if !needle.isEmpty,
-                   !shortcut.name.localizedCaseInsensitiveContains(needle),
-                   !trigger.displayName.localizedCaseInsensitiveContains(needle) {
-                    continue
-                }
-                let suffix = trigger.isWatcherSupported ? "" : " (" + "ui.catalog.state_planned".localized + ")"
-                lines.append("\(shortcut.name) — \(trigger.displayName)\(suffix)")
+        for rule in rules where rule.isEnabled {
+            let trigger = rule.event
+            guard let shortcutID = rule.targetShortcutID, let name = names[shortcutID] else { continue }
+            if !includeUnsupported && !trigger.isWatcherSupported { continue }
+            if !needle.isEmpty,
+               !name.localizedCaseInsensitiveContains(needle),
+               !trigger.displayName.localizedCaseInsensitiveContains(needle) {
+                continue
             }
+            let suffix = trigger.isWatcherSupported ? "" : " (" + "ui.catalog.state_planned".localized + ")"
+            lines.append("\(name) — \(trigger.displayName)\(suffix)")
         }
         return lines
     }
@@ -188,15 +192,18 @@ enum AutomationCatalog {
         }
     }
 
-    /// 단축어에 해당 트리거가 있는지. 트리거 이름이 비면 아무 트리거 하나면 통과한다.
+    /// 단축어를 대상으로 하는 활성 트리거 규칙이 있는지.
+    /// 트리거 이름이 비면 규칙이 하나라도 있으면 통과한다.
     static func hasTrigger(
+        rules: [TriggerRule],
         shortcut: ShortcutItem,
         triggerName: String
     ) -> Bool {
         let needle = triggerName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return !shortcut.automations.isEmpty }
-        return shortcut.automations.contains {
-            $0.displayName.localizedCaseInsensitiveContains(needle)
+        let relevant = rules.filter { $0.isEnabled && $0.targetShortcutID == shortcut.id }
+        guard !needle.isEmpty else { return !relevant.isEmpty }
+        return relevant.contains {
+            $0.event.displayName.localizedCaseInsensitiveContains(needle)
         }
     }
 
