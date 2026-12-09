@@ -30,7 +30,7 @@ struct AutomationBrowserView: View {
         .frame(minWidth: 440, minHeight: 480)
         .background(theme.primaryBackground)
         .sheet(item: $editingShortcut) { shortcut in
-            AutomationSettingsView(automations: automationsBinding(for: shortcut))
+            AutomationSettingsView(automations: automationsBinding(for: shortcut), shortcutID: shortcut.id)
                 .environmentObject(store)
         }
         .sheet(isPresented: $showingWorkflowPicker) {
@@ -137,9 +137,9 @@ struct AutomationBrowserView: View {
                     Text(trigger.displayName)
                         .font(.callout)
                     Spacer()
-                    Text(trigger.category.displayName + " · " + trigger.minimumOSVersion)
+                    Text(trigger.category.displayName + " · " + trigger.availabilityLabel)
                         .font(.caption2)
-                        .foregroundColor(theme.secondaryText)
+                        .foregroundColor(trigger.isWatcherSupported ? theme.secondaryText : .orange)
                 }
             }
 

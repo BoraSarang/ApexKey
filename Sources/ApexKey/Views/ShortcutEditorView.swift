@@ -80,7 +80,7 @@ struct ShortcutEditorView: View {
             saveVariables()
         }
         .sheet(isPresented: $isShowingAutomationSettings) {
-            AutomationSettingsView(automations: $shortcutAutomations)
+            AutomationSettingsView(automations: $shortcutAutomations, shortcutID: shortcut.id)
                 .onDisappear { saveAutomations() }
         }
         .sheet(isPresented: $showingHotkeyRecorder) {

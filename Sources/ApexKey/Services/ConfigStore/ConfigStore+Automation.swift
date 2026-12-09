@@ -26,10 +26,27 @@ extension ConfigStore {
 
     // MARK: - 개인 자동화 연동
 
+    /// "지금 테스트" — 트리거 입력을 흉내 내 단축어를 즉시 실행한다.
+    ///
+    /// 실제 발동과 달리 감시자 등록 상태에 의존하지 않는다. 방금 추가해 아직 저장 전인
+    /// 트리거도 실행해 볼 수 있어야 하기 때문. 마지막 발동 시각도 함께 기록한다.
+    func testAutomationTrigger(shortcutID: UUID, trigger: AutomationTrigger) {
+        guard trigger.isWatcherSupported else { return }
+        automationLastFired[trigger.id] = Date()
+        let event = TriggerEventData(
+            triggerID: trigger.id,
+            triggerType: "manual",
+            timestamp: Date(),
+            data: ["manual": .boolean(true)]
+        )
+        runAutomation(shortcutID: shortcutID, trigger: trigger, input: event.toVariableValue())
+    }
+
     /// AutomationManager에 단축어 트리거 등록 + 콜백 연결 + RunShortcut 조회 주입
     func configureAutomationManager() {
         let automationManager = AutomationManager.shared
         automationManager.onTriggerFired = { [weak self] shortcutID, trigger, event in
+            self?.automationLastFired[trigger.id] = Date()
             self?.runAutomation(shortcutID: shortcutID, trigger: trigger, input: event.toVariableValue())
         }
         ExecutionEngine.shared.shortcutProvider = { [weak self] shortcutID in

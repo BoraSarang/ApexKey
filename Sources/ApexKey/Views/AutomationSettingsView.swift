@@ -5,7 +5,10 @@ import SwiftUI
 struct AutomationSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
+    @EnvironmentObject private var store: ConfigStore
     @Binding var automations: [AutomationTrigger]
+    /// "지금 테스트" 실행 대상 — 이 설정이 속한 단축어
+    let shortcutID: UUID
     
     @State private var newTriggerType: TriggerCategory = .time
     
@@ -43,6 +46,12 @@ struct AutomationSettingsView: View {
                             triggerRow(trigger, at: index)
                         }
                     }
+
+                    if !automations.isEmpty {
+                        Text("ui.automation.debounce_hint".localized)
+                            .font(.caption2)
+                            .foregroundColor(theme.secondaryText)
+                    }
                     
                     Divider()
                     
@@ -74,13 +83,15 @@ struct AutomationSettingsView: View {
                 Text(trigger.displayName)
                     .font(.callout)
                     .fontWeight(.medium)
-                Text(trigger.category.displayName + " · " + trigger.minimumOSVersion)
+                Text(trigger.category.displayName + " · " + trigger.availabilityLabel)
+                    .font(.caption2)
+                    .foregroundColor(trigger.isWatcherSupported ? theme.secondaryText : .orange)
+                if let lastFired = store.automationLastFired[trigger.id] {
+                    Text("ui.automation.last_fired_fmt".localizedFormat(
+                        lastFired.formatted(date: .omitted, time: .standard)
+                    ))
                     .font(.caption2)
                     .foregroundColor(theme.secondaryText)
-                if !trigger.isWatcherSupported {
-                    Text("ui.automation.soon".localized)
-                        .font(.caption2)
-                        .foregroundColor(.orange)
                 }
                 if case .timeOfDay = trigger {
                     timeRepeatEditor(for: trigger)
@@ -89,6 +100,17 @@ struct AutomationSettingsView: View {
             }
 
             Spacer()
+
+            if trigger.isWatcherSupported {
+                Button {
+                    store.testAutomationTrigger(shortcutID: shortcutID, trigger: trigger)
+                } label: {
+                    Image(systemName: "play.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("ui.automation.test_now".localized)
+                .accessibilityLabel("ui.automation.test_now".localized)
+            }
 
             Button(role: .destructive) {
                 automations.remove(at: index)
@@ -278,6 +300,33 @@ struct AutomationSettingsView: View {
                 }
             }
 
+        case .screenLock(let value):
+            HStack(spacing: 12) {
+                ForEach(ScreenLockEventType.allCases) { eventType in
+                    eventToggle(eventType.displayName, isOn: value.eventTypes.contains(eventType)) { on in
+                        updateEventTypes(trigger, type: eventType, isOn: on)
+                    }
+                }
+            }
+
+        case .sleepWake(let value):
+            HStack(spacing: 12) {
+                ForEach(SleepWakeEventType.allCases) { eventType in
+                    eventToggle(eventType.displayName, isOn: value.eventTypes.contains(eventType)) { on in
+                        updateEventTypes(trigger, type: eventType, isOn: on)
+                    }
+                }
+            }
+
+        case .loginLogout(let value):
+            HStack(spacing: 12) {
+                ForEach(LoginLogoutEventType.allCases) { eventType in
+                    eventToggle(eventType.displayName, isOn: value.eventTypes.contains(eventType)) { on in
+                        updateEventTypes(trigger, type: eventType, isOn: on)
+                    }
+                }
+            }
+
         default:
             EmptyView()
         }
@@ -309,6 +358,18 @@ struct AutomationSettingsView: View {
                 guard let event = type as? AppEventType else { return }
                 if isOn { app.eventTypes.insert(event) } else { app.eventTypes.remove(event) }
                 updated = .app(app)
+            case .screenLock(var lockTrigger):
+                guard let event = type as? ScreenLockEventType else { return }
+                if isOn { lockTrigger.eventTypes.insert(event) } else { lockTrigger.eventTypes.remove(event) }
+                updated = .screenLock(lockTrigger)
+            case .sleepWake(var sleepTrigger):
+                guard let event = type as? SleepWakeEventType else { return }
+                if isOn { sleepTrigger.eventTypes.insert(event) } else { sleepTrigger.eventTypes.remove(event) }
+                updated = .sleepWake(sleepTrigger)
+            case .loginLogout(var loginTrigger):
+                guard let event = type as? LoginLogoutEventType else { return }
+                if isOn { loginTrigger.eventTypes.insert(event) } else { loginTrigger.eventTypes.remove(event) }
+                updated = .loginLogout(loginTrigger)
             default:
                 break
             }
@@ -423,12 +484,21 @@ struct AutomationSettingsView: View {
                 addTriggerButton(title: "ui.automation.app".localized, icon: "app.badge") {
                     add(.app(AppTrigger(bundleID: "")))
                 }
+                addTriggerButton(title: "ui.automation.screen_lock".localized, icon: "lock.fill") {
+                    add(.screenLock(ScreenLockTrigger()))
+                }
+                addTriggerButton(title: "ui.automation.login_logout".localized, icon: "person.badge.key.fill") {
+                    add(.loginLogout(LoginLogoutTrigger()))
+                }
             case .power:
                 addTriggerButton(title: "ui.automation.battery".localized, icon: "battery.100") {
                     add(.battery(BatteryTrigger(condition: .fallsBelow, threshold: 0.2)))
                 }
                 addTriggerButton(title: "ui.automation.charger".localized, icon: "bolt.fill") {
                     add(.charger(ChargerTrigger(eventTypes: [.connected])))
+                }
+                addTriggerButton(title: "ui.automation.sleep_wake".localized, icon: "moon.zzz.fill") {
+                    add(.sleepWake(SleepWakeTrigger()))
                 }
             default:
                 Text("ui.automation.macos_only".localizedFormat(newTriggerType.displayName))

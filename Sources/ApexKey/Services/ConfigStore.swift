@@ -14,6 +14,8 @@ final class ConfigStore: ObservableObject {
     @Published var bindings: [HotKeyBinding] = []
     @Published var scripts: [ScriptItem] = []
     @Published var shortcuts: [ShortcutItem] = []
+    /// 자동화 트리거별 마지막 발동 시각 (세션 메모리) — 설정 화면 표시용
+    @Published var automationLastFired: [UUID: Date] = [:]
     /// 트랙패드 마스터 토글 — 기본 꺼짐 (모듈 격리 원칙)
     @Published var trackpadEnabled: Bool = false {
         didSet { defaults.set(trackpadEnabled, forKey: PrefKeys.trackpadEnabled) }

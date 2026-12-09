@@ -15,6 +15,9 @@ final class AutomationTriggersTests: XCTestCase {
             .externalDrive(ExternalDriveTrigger()),
             .display(DisplayTrigger()),
             .app(AppTrigger(bundleID: "com.apple.Safari")),
+            .screenLock(ScreenLockTrigger()),
+            .sleepWake(SleepWakeTrigger()),
+            .loginLogout(LoginLogoutTrigger()),
         ]
         for trigger in supported {
             XCTAssertTrue(trigger.isWatcherSupported, trigger.displayName)
@@ -167,5 +170,48 @@ final class AutomationTriggersTests: XCTestCase {
         XCTAssertEqual(event.triggerType, "app")
         XCTAssertEqual(event.data["eventType"], .text("launched"))
         XCTAssertEqual(event.data["bundleID"], .text("com.apple.Safari"))
+    }
+
+    // MARK: - 세션 트리거 (화면 잠금/잠자기/로그인)
+
+    func testScreenLockNotificationMapping() {
+        XCTAssertEqual(
+            AutomationManager.screenLockEventType(
+                forNotification: Notification.Name("com.apple.screenIsLocked")
+            ),
+            .locked
+        )
+        XCTAssertEqual(
+            AutomationManager.screenLockEventType(
+                forNotification: Notification.Name("com.apple.screenIsUnlocked")
+            ),
+            .unlocked
+        )
+        XCTAssertNil(
+            AutomationManager.screenLockEventType(
+                forNotification: NSWorkspace.didWakeNotification
+            )
+        )
+    }
+
+    func testScreenLockEventPayload() {
+        let id = UUID()
+        let event = TriggerEventData.screenLockEvent(triggerID: id, eventType: .unlocked)
+        XCTAssertEqual(event.triggerType, "screenLock")
+        XCTAssertEqual(event.data["eventType"], .text("unlocked"))
+    }
+
+    func testSleepWakeEventPayload() {
+        let id = UUID()
+        let event = TriggerEventData.sleepWakeEvent(triggerID: id, eventType: .wake)
+        XCTAssertEqual(event.triggerType, "sleepWake")
+        XCTAssertEqual(event.data["eventType"], .text("wake"))
+    }
+
+    func testLoginLogoutEventPayload() {
+        let id = UUID()
+        let event = TriggerEventData.loginLogoutEvent(triggerID: id, eventType: .logout)
+        XCTAssertEqual(event.triggerType, "loginLogout")
+        XCTAssertEqual(event.data["eventType"], .text("logout"))
     }
 }

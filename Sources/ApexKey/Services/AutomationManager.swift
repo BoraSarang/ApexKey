@@ -26,6 +26,14 @@ final class AutomationManager {
     private var fileStreamQueues: [DispatchQueue] = []
     /// 외장 드라이브·앱 알림 옵저버 (NSWorkspace 알림 센터)
     private var workspaceObservers: [NSObjectProtocol] = []
+    /// 잠자기/깨어남·로그인/로그아웃 옵저버 (NSWorkspace 알림 센터)
+    private var sessionObservers: [NSObjectProtocol] = []
+    /// 화면 잠금/해제 옵저버 (NSDistributedNotificationCenter)
+    private var screenLockObservers: [NSObjectProtocol] = []
+    /// 깨어남 알림 중복 발동 가드 — 디스플레이별로 여러 번 올 수 있다
+    private var lastWakeFiredAt: Date?
+    /// 앱 시작 시 로그인 트리거 1회 발동 가드 (프로세스 수명)
+    private var didFireLaunchLogin = false
     /// 디스플레이 구성 변경 옵저버
     private var displayObserver: NSObjectProtocol?
     private var lastDisplayCount: Int = 0
@@ -98,6 +106,8 @@ final class AutomationManager {
         setupExternalDriveWatchers()
         setupDisplayWatchers()
         setupAppWatchers()
+        setupSessionWatchers()
+        fireLaunchLoginTriggers()
     }
     
     private func stopAllWatchers() {
@@ -108,6 +118,11 @@ final class AutomationManager {
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers.forEach { center.removeObserver($0) }
         workspaceObservers.removeAll()
+        sessionObservers.forEach { center.removeObserver($0) }
+        sessionObservers.removeAll()
+        let distributed = DistributedNotificationCenter.default()
+        screenLockObservers.forEach { distributed.removeObserver($0) }
+        screenLockObservers.removeAll()
         if let displayObserver {
             NotificationCenter.default.removeObserver(displayObserver)
             self.displayObserver = nil
@@ -583,6 +598,152 @@ final class AutomationManager {
         return nil
     }
 
+    // MARK: - 세션 트리거 (화면 잠금 / 잠자기 / 로그인)
+
+    private func setupSessionWatchers() {
+        lock.lock()
+        let hasScreenLock = registrations.contains {
+            if case .screenLock = $0.trigger { return true }
+            return false
+        }
+        let hasSleepWake = registrations.contains {
+            if case .sleepWake = $0.trigger { return true }
+            return false
+        }
+        let hasLoginLogout = registrations.contains {
+            if case .loginLogout = $0.trigger { return true }
+            return false
+        }
+        lock.unlock()
+
+        guard hasScreenLock || hasSleepWake || hasLoginLogout else { return }
+
+        if hasSleepWake || hasLoginLogout {
+            let center = NSWorkspace.shared.notificationCenter
+            let names: [Notification.Name] = [
+                NSWorkspace.willSleepNotification,
+                NSWorkspace.didWakeNotification,
+                NSWorkspace.willPowerOffNotification,
+                NSWorkspace.sessionDidBecomeActiveNotification,
+            ]
+            for name in names {
+                let observer = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                    self?.handleSessionNotification(note.name)
+                }
+                sessionObservers.append(observer)
+            }
+        }
+
+        if hasScreenLock {
+            // 화면 잠금/해제는 공개 NSWorkspace 알림이 없어 분산 알림을 사용한다.
+            // (macOS 10.6+에서 동작하는 비공식이지만 널리 쓰이는 이름)
+            let distributed = DistributedNotificationCenter.default()
+            for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
+                let observer = distributed.addObserver(
+                    forName: Notification.Name(name),
+                    object: nil,
+                    queue: .main
+                ) { [weak self] note in
+                    self?.handleScreenLockNotification(note.name)
+                }
+                screenLockObservers.append(observer)
+            }
+        }
+    }
+
+    private func handleSessionNotification(_ name: Notification.Name) {
+        switch name {
+        case NSWorkspace.willSleepNotification:
+            fireSleepWake(.sleep)
+        case NSWorkspace.didWakeNotification:
+            fireSleepWake(.wake)
+        case NSWorkspace.willPowerOffNotification:
+            // 로그아웃/종료 공용 알림 — 실행 완료는 보장되지 않는 최선 노력 경로.
+            fireLoginLogout(.logout)
+        case NSWorkspace.sessionDidBecomeActiveNotification:
+            fireLoginLogout(.login)
+        default:
+            break
+        }
+    }
+
+    private func fireSleepWake(_ eventType: SleepWakeEventType) {
+        // 깨어남은 디스플레이별로 여러 번 올 수 있어 5초 디바운스한다.
+        if eventType == .wake {
+            let now = Date()
+            if let last = lastWakeFiredAt, now.timeIntervalSince(last) < 5 { return }
+            lastWakeFiredAt = now
+        }
+
+        lock.lock()
+        let triggers = registrations.compactMap { reg -> (Registration, SleepWakeTrigger)? in
+            if case .sleepWake(let t) = reg.trigger { return (reg, t) }
+            return nil
+        }
+        lock.unlock()
+
+        for (reg, trigger) in triggers where trigger.eventTypes.contains(eventType) {
+            Logger.info("AutomationManager", "잠자기 트리거 발동: \(trigger.displayName) (\(eventType.displayName))")
+            fire(reg, event: .sleepWakeEvent(triggerID: trigger.id, eventType: eventType))
+        }
+    }
+
+    private func handleScreenLockNotification(_ name: Notification.Name) {
+        guard let eventType = Self.screenLockEventType(forNotification: name) else { return }
+
+        lock.lock()
+        let triggers = registrations.compactMap { reg -> (Registration, ScreenLockTrigger)? in
+            if case .screenLock(let t) = reg.trigger { return (reg, t) }
+            return nil
+        }
+        lock.unlock()
+
+        for (reg, trigger) in triggers where trigger.eventTypes.contains(eventType) {
+            Logger.info("AutomationManager", "화면 잠금 트리거 발동: \(trigger.displayName) (\(eventType.displayName))")
+            fire(reg, event: .screenLockEvent(triggerID: trigger.id, eventType: eventType))
+        }
+    }
+
+    nonisolated static func screenLockEventType(forNotification name: Notification.Name) -> ScreenLockEventType? {
+        switch name.rawValue {
+        case "com.apple.screenIsLocked": return .locked
+        case "com.apple.screenIsUnlocked": return .unlocked
+        default: return nil
+        }
+    }
+
+    private func fireLoginLogout(_ eventType: LoginLogoutEventType) {
+        lock.lock()
+        let triggers = registrations.compactMap { reg -> (Registration, LoginLogoutTrigger)? in
+            if case .loginLogout(let t) = reg.trigger { return (reg, t) }
+            return nil
+        }
+        lock.unlock()
+
+        for (reg, trigger) in triggers where trigger.eventTypes.contains(eventType) {
+            Logger.info("AutomationManager", "로그인 트리거 발동: \(trigger.displayName) (\(eventType.displayName))")
+            fire(reg, event: .loginLogoutEvent(triggerID: trigger.id, eventType: eventType))
+        }
+    }
+
+    /// 앱 시작을 로그인 시점으로 근사해 1회 발동한다.
+    ///
+    /// macOS는 앱에 로그인 전용 알림을 주지 않는다(세션 활성 알림은 이미 실행 중인 앱에만
+    /// 도달). 그래서 실행 중 첫 rebuild에서 1회만 발동하며, 수동 실행도 로그인으로 본다.
+    /// 트리거를 나중에 추가해도 재발동하지 않고, 다음 앱 시작부터 적용된다.
+    private func fireLaunchLoginTriggers() {
+        guard !didFireLaunchLogin else { return }
+        lock.lock()
+        let hasLogin = registrations.contains { reg in
+            if case .loginLogout(let t) = reg.trigger { return t.eventTypes.contains(.login) }
+            return false
+        }
+        lock.unlock()
+        guard hasLogin else { return }
+        didFireLaunchLogin = true
+        fireLoginLogout(.login)
+    }
+    
     // MARK: - 하드웨어/배터리/충전기 트리거
     
     private func setupHardwareWatchers() {

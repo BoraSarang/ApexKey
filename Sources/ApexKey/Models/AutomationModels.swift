@@ -26,6 +26,9 @@ enum AutomationTrigger: Identifiable, Codable, Hashable {
     case app(AppTrigger)
     case focus(FocusTrigger)
     case stageManager(StageManagerTrigger)
+    case screenLock(ScreenLockTrigger)
+    case sleepWake(SleepWakeTrigger)
+    case loginLogout(LoginLogoutTrigger)
     
     var id: UUID {
         switch self {
@@ -41,6 +44,9 @@ enum AutomationTrigger: Identifiable, Codable, Hashable {
         case .app(let t): return t.id
         case .focus(let t): return t.id
         case .stageManager(let t): return t.id
+        case .screenLock(let t): return t.id
+        case .sleepWake(let t): return t.id
+        case .loginLogout(let t): return t.id
         }
     }
     
@@ -58,6 +64,9 @@ enum AutomationTrigger: Identifiable, Codable, Hashable {
         case .app(let t): return t.displayName
         case .focus(let t): return t.displayName
         case .stageManager(let t): return t.displayName
+        case .screenLock(let t): return t.displayName
+        case .sleepWake(let t): return t.displayName
+        case .loginLogout(let t): return t.displayName
         }
     }
     
@@ -75,6 +84,9 @@ enum AutomationTrigger: Identifiable, Codable, Hashable {
         case .app: return "app.badge"
         case .focus: return "moon.fill"
         case .stageManager: return "rectangle.3.group"
+        case .screenLock: return "lock.fill"
+        case .sleepWake: return "moon.zzz.fill"
+        case .loginLogout: return "person.badge.key.fill"
         }
     }
     
@@ -85,18 +97,35 @@ enum AutomationTrigger: Identifiable, Codable, Hashable {
         case .externalDrive, .display: return .hardware
         case .wifi, .bluetooth: return .network
         case .battery, .charger: return .power
-        case .app, .focus, .stageManager: return .system
+        case .sleepWake: return .power
+        case .app, .focus, .stageManager, .screenLock, .loginLogout: return .system
         }
     }
     
-    var minimumOSVersion: String {
+    /// 표시용 최소 버전 라벨. 실제 지원 판정은 `isWatcherSupported`가 단일 출처다.
+    ///
+    /// E-MAC-AUTO-8003 후속: 이전에는 감시자가 있는 11종도 "macOS 26.0"으로 표기됐지만,
+    /// 실제 감시자는 배포 타깃(macOS 14)에서 동작하는 공개 API만 사용한다.
+    var minimumOSVersion: String { "macOS 14.0" }
+
+    /// 감시자 미지원 사유 (nil = 지원). UI는 버전 대신 이 사유를 배지로 노출한다.
+    /// 저장된 미지원 트리거가 조용히 사라지지 않도록 목록에는 계속 표시한다.
+    var unsupportedReason: String? {
         switch self {
-        case .timeOfDay: return "macOS 14.0"
-        case .folder, .file, .externalDrive, .display: return "macOS 26.0"
-        case .wifi, .bluetooth: return "macOS 26.0"
-        case .battery, .charger: return "macOS 26.0"
-        case .app, .focus, .stageManager: return "macOS 26.0"
+        case .wifi: return "ui.automation.unsupported.wifi".localized
+        case .bluetooth: return "ui.automation.unsupported.bluetooth".localized
+        case .focus: return "ui.automation.unsupported.focus".localized
+        case .stageManager: return "ui.automation.unsupported.stage_manager".localized
+        default: return nil
         }
+    }
+
+    /// 목록 행에 표시할 상태 라벨 — 지원 트리거는 최소 버전, 미지원은 사유 배지.
+    var availabilityLabel: String {
+        if let reason = unsupportedReason {
+            return "ui.automation.unsupported_badge".localizedFormat(reason)
+        }
+        return minimumOSVersion
     }
 
     /// AutomationManager가 실제 감시자를 설치하는 트리거인지.
@@ -104,9 +133,10 @@ enum AutomationTrigger: Identifiable, Codable, Hashable {
     var isWatcherSupported: Bool {
         switch self {
         case .timeOfDay, .folder, .file, .externalDrive, .display,
-             .battery, .charger, .app:
+             .battery, .charger, .app,
+             .screenLock, .sleepWake, .loginLogout:
             return true
-        default:
+        case .wifi, .bluetooth, .focus, .stageManager:
             return false
         }
     }
@@ -770,6 +800,125 @@ struct StageManagerTrigger: Identifiable, Codable, Hashable {
 /// rawValue가 같아 기존 저장 데이터(Codable) 호환성도 유지된다.
 typealias StageManagerEventType = FocusEventType
 
+// MARK: - 세션 트리거 (2026-12-09 승인 예외)
+
+/// 화면 잠금/해제 트리거
+struct ScreenLockTrigger: Identifiable, Codable, Hashable {
+    var id: UUID
+    var eventTypes: Set<ScreenLockEventType>
+    var runImmediately: Bool
+    var label: String?
+    
+    init(
+        id: UUID = UUID(),
+        eventTypes: Set<ScreenLockEventType> = [.locked],
+        runImmediately: Bool = true,
+        label: String? = nil
+    ) {
+        self.id = id
+        self.eventTypes = eventTypes
+        self.runImmediately = runImmediately
+        self.label = label
+    }
+    
+    var displayName: String {
+        if let label = label { return label }
+        return "ui.trigger.screen_lock_fmt".localizedFormat(eventTypes.displaySummary)
+    }
+}
+
+enum ScreenLockEventType: String, Codable, CaseIterable, Identifiable, TriggerEventDisplayable {
+    case locked = "locked"
+    case unlocked = "unlocked"
+    
+    var id: String { rawValue }
+    
+    var displayName: String {
+        switch self {
+        case .locked: return "ui.trigger.screen_locked".localized
+        case .unlocked: return "ui.trigger.screen_unlocked".localized
+        }
+    }
+}
+
+/// 잠자기/깨어남 트리거
+struct SleepWakeTrigger: Identifiable, Codable, Hashable {
+    var id: UUID
+    var eventTypes: Set<SleepWakeEventType>
+    var runImmediately: Bool
+    var label: String?
+    
+    init(
+        id: UUID = UUID(),
+        eventTypes: Set<SleepWakeEventType> = [.wake],
+        runImmediately: Bool = true,
+        label: String? = nil
+    ) {
+        self.id = id
+        self.eventTypes = eventTypes
+        self.runImmediately = runImmediately
+        self.label = label
+    }
+    
+    var displayName: String {
+        if let label = label { return label }
+        return "ui.trigger.sleep_wake_fmt".localizedFormat(eventTypes.displaySummary)
+    }
+}
+
+enum SleepWakeEventType: String, Codable, CaseIterable, Identifiable, TriggerEventDisplayable {
+    case sleep = "sleep"
+    case wake = "wake"
+    
+    var id: String { rawValue }
+    
+    var displayName: String {
+        switch self {
+        case .sleep: return "ui.trigger.sleep_started".localized
+        case .wake: return "ui.trigger.wake_finished".localized
+        }
+    }
+}
+
+/// 로그인/로그아웃 트리거
+struct LoginLogoutTrigger: Identifiable, Codable, Hashable {
+    var id: UUID
+    var eventTypes: Set<LoginLogoutEventType>
+    var runImmediately: Bool
+    var label: String?
+    
+    init(
+        id: UUID = UUID(),
+        eventTypes: Set<LoginLogoutEventType> = [.login],
+        runImmediately: Bool = true,
+        label: String? = nil
+    ) {
+        self.id = id
+        self.eventTypes = eventTypes
+        self.runImmediately = runImmediately
+        self.label = label
+    }
+    
+    var displayName: String {
+        if let label = label { return label }
+        return "ui.trigger.login_logout_fmt".localizedFormat(eventTypes.displaySummary)
+    }
+}
+
+enum LoginLogoutEventType: String, Codable, CaseIterable, Identifiable, TriggerEventDisplayable {
+    case login = "login"
+    case logout = "logout"
+    
+    var id: String { rawValue }
+    
+    var displayName: String {
+        switch self {
+        case .login: return "ui.trigger.logged_in".localized
+        case .logout: return "ui.trigger.logged_out".localized
+        }
+    }
+}
+
 /// 트리거 이벤트 데이터 (실행 시 단축어에 전달되는 입력)
 struct TriggerEventData: Codable, Hashable {
     var triggerID: UUID
@@ -853,6 +1002,36 @@ struct TriggerEventData: Codable, Hashable {
                 "eventType": .text(eventType.rawValue),
                 "bundleID": .text(bundleID)
             ]
+        )
+    }
+
+    // 화면 잠금/해제
+    static func screenLockEvent(triggerID: UUID, eventType: ScreenLockEventType) -> TriggerEventData {
+        TriggerEventData(
+            triggerID: triggerID,
+            triggerType: "screenLock",
+            timestamp: Date(),
+            data: ["eventType": .text(eventType.rawValue)]
+        )
+    }
+
+    // 잠자기/깨어남
+    static func sleepWakeEvent(triggerID: UUID, eventType: SleepWakeEventType) -> TriggerEventData {
+        TriggerEventData(
+            triggerID: triggerID,
+            triggerType: "sleepWake",
+            timestamp: Date(),
+            data: ["eventType": .text(eventType.rawValue)]
+        )
+    }
+
+    // 로그인/로그아웃
+    static func loginLogoutEvent(triggerID: UUID, eventType: LoginLogoutEventType) -> TriggerEventData {
+        TriggerEventData(
+            triggerID: triggerID,
+            triggerType: "loginLogout",
+            timestamp: Date(),
+            data: ["eventType": .text(eventType.rawValue)]
         )
     }
     
