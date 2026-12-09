@@ -37,6 +37,22 @@ final class AutomationTriggersTests: XCTestCase {
         }
     }
 
+    // MARK: - 트리거 선택지
+
+    /// "새 트리거"에서 고를 수 있는 종류는 전부 감시자가 있어야 한다.
+    /// 로그인/로그아웃은 발동 보장이 없어 제외(사용자 결정), 같은 종류는 여러 규칙으로 만들 수 있다.
+    func testTriggerKindsAreWatcherSupportedAndExcludeLoginLogout() {
+        XCTAssertEqual(TriggerKind.allCases.count, 10)
+        XCTAssertFalse(TriggerKind.allCases.contains { $0.rawValue == "loginLogout" })
+
+        for kind in TriggerKind.allCases {
+            let trigger = kind.makeTrigger()
+            XCTAssertTrue(trigger.isWatcherSupported, kind.rawValue)
+            XCTAssertFalse(kind.displayName.isEmpty, kind.rawValue)
+            XCTAssertFalse(kind.detail.isEmpty, kind.rawValue)
+        }
+    }
+
     // MARK: - 파일 경로
 
     func testParentDirectoryOfFile() {
